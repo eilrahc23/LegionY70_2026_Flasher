@@ -60,7 +60,7 @@ object ArbAndLogManager {
     fun getBuildArbInfo(text: String?): ArbInfo {
         if (text.isNullOrBlank() || text == "UNKNOWN") return ArbInfo(-1, "UNKNOWN")
         return when {
-            Regex("A171WWH|42-35-16|15-43|_17_|/17/|user\s+17", RegexOption.IGNORE_CASE).containsMatchIn(text) ->
+            Regex("A171WWH|42-35-16|15-43|_17_|/17/|user\\s+17", RegexOption.IGNORE_CASE).containsMatchIn(text) ->
                 ArbInfo(5, "ARB 5 (Android 17)")
             Regex("65-48|65-64").containsMatchIn(text) ->
                 ArbInfo(2, "ARB 2 (A16 65-48 / 65-64)")
@@ -74,8 +74,8 @@ object ArbAndLogManager {
 
     fun getRomVersionMeta(versionStr: String, modelOrCid: String, carrier: String): RomVersionMeta {
         val major = when {
-            Regex("A17|_17_|user\s+17|/17/|W4|V4", RegexOption.IGNORE_CASE).containsMatchIn(versionStr) -> 17
-            Regex("A16|_16_|user\s+16|/16/|W3WW", RegexOption.IGNORE_CASE).containsMatchIn(versionStr) -> 16
+            Regex("A17|_17_|user\\s+17|/17/|W4|V4", RegexOption.IGNORE_CASE).containsMatchIn(versionStr) -> 17
+            Regex("A16|_16_|user\\s+16|/16/|W3WW", RegexOption.IGNORE_CASE).containsMatchIn(versionStr) -> 16
             else -> 0
         }
         val andTag = if (major > 0) "A$major" else "ROM"
@@ -85,7 +85,7 @@ object ArbAndLogManager {
         val regTag = if (isCn) "cn" else "g"
 
         val nums = mutableListOf<Int>()
-        val m = Regex("(\d+)\.(\d+)-(\d+)(?:-(\d+))?(?:-(\d+))?").find(versionStr)
+        val m = Regex("(\\d+)\\.(\\d+)-(\\d+)(?:-(\\d+))?(?:-(\\d+))?").find(versionStr)
         if (m != null) {
             for (i in 1..5) {
                 val g = m.groups[i]?.value
@@ -114,7 +114,7 @@ object ArbAndLogManager {
 
     fun createFlashLogFile(context: Context, actionType: String, fromTag: String, toTag: String): File {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-        val rawLabel = "${actionType}_${fromTag}_to_${toTag}".replace(Regex("[^a-zA-Z0-9_\-]"), "_")
+        val rawLabel = "${actionType}_${fromTag}_to_${toTag}".replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
         val f = File(getLogsDir(context), "${rawLabel}_${stamp}.txt")
         f.writeText("=== FLASH LOG: $rawLabel ($stamp) ===\n")
         return f

@@ -50,7 +50,7 @@ object FirmwareDownloadAndZipManager {
     private fun parseZips(html: String, pageUrl: String, chanName: String, fwDir: File): List<MirrorBuildItem> {
         val results = mutableListOf<MirrorBuildItem>()
         val seen = mutableSetOf<String>()
-        val regex = Regex("href="([^"]+\.zip)"", RegexOption.IGNORE_CASE)
+        val regex = Regex("href=\"([^\"]+\\.zip)\"", RegexOption.IGNORE_CASE)
         for (m in regex.findAll(html)) {
             val href = m.groupValues[1]
             val rawName = href.substringAfterLast('/')

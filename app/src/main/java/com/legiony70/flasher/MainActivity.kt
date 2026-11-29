@@ -429,12 +429,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun extractVar(output: String, key: String): String {
-        val m = Regex("(?m)${Regex.escape(key)}:\s*(.+)").find(output)
+        val m = Regex("(?m)${Regex.escape(key)}:\\s*(.+)").find(output)
         return m?.groupValues?.get(1)?.trim() ?: "UNKNOWN"
     }
 
     private fun extractJoinedVar(output: String, prefix: String): String {
-        val parts = Regex("${Regex.escape(prefix)}\[\d+\]:\s*(.+)").findAll(output)
+        val parts = Regex("${Regex.escape(prefix)}\\[\\d+\\]:\\s*(.+)").findAll(output)
             .map { it.groupValues[1].trim() }
             .toList()
         return if (parts.isNotEmpty()) parts.joinToString("") else extractVar(output, prefix)
@@ -505,7 +505,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("WARNING: Unlocking wipes all userdata. Siguraduhing naka-ON ang OEM Unlocking.")
             .setView(input)
             .setPositiveButton("UNLOCK") { _, _ ->
-                val key = input.text.toString().replace(Regex("\s+"), "")
+                val key = input.text.toString().replace(Regex("\\s+"), "")
                 if (key.isNotBlank()) runSimpleFastboot("oem unlock $key", "Unlock Bootloader")
             }
             .setNegativeButton("Cancel", null)
@@ -515,7 +515,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyCarrierOnly() {
         if (!ensureConnected()) return
         val choice = spCarrier.selectedItem.toString()
-        val m = Regex("^(retcn|retail|reteu|retin|teleu)\b").find(choice)
+        val m = Regex("^(retcn|retail|reteu|retin|teleu)\\b").find(choice)
         if (m == null) {
             appendLog("[WARNING] Pumili muna ng specific carrier (retcn/retail/reteu/retin/teleu).")
             return
@@ -688,7 +688,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val carrierChoice = spCarrier.selectedItem.toString()
-                val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\b").find(carrierChoice)?.groupValues?.get(1)
+                val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\\b").find(carrierChoice)?.groupValues?.get(1)
 
                 val fromMeta = ArbAndLogManager.getRomVersionMeta(devFp, devCid, devCarrier)
                 val toMeta = ArbAndLogManager.getRomVersionMeta(xml.softwareVersion, xml.model, targetCarrier ?: "")
