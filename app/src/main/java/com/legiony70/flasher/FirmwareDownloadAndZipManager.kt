@@ -1,0 +1,197 @@
+package com.legiony70.flasher
+
+import android.content.Context
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLDecoder
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.ZipInputStream
+
+data class MirrorBuildItem(
+    val display: String,
+    val fileName: String,
+    val url: String,
+    val channel: String,
+    val arbTag: String
+)
+
+object FirmwareDownloadAndZipManager {
+
+    private const val GLOBAL_ROOT = "https://mirrors.lolinet.com/firmware/lenomola/2026/avr/official/"
+    private const val CN_ROOT = "https://mirrors.lolinet.com/firmware/lenomola/2026/avr_retcn/official/RETCN/"
+
+    fun getFirmwareDir(context: Context): File {
+        val dir = File(context.getExternalFilesDir(null), "FIRMWARE")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    private fun fetchHtml(urlStr: String, timeoutMs: Int = 10000): String? {
+        return try {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15)")
+                instanceFollowRedirects = true
+            }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseZips(html: String, pageUrl: String, chanName: String, fwDir: File): List<MirrorBuildItem> {
+        val results = mutableListOf<MirrorBuildItem>()
+        val seen = mutableSetOf<String>()
+        val regex = Regex("href="([^"]+\.zip)"", RegexOption.IGNORE_CASE)
+        for (m in regex.findAll(html)) {
+            val href = m.groupValues[1]
+            val rawName = href.substringAfterLast('/')
+            val fileName = URLDecoder.decode(rawName, "UTF-8")
+            if (fileName.isBlank() || !seen.add("$chanName|$fileName")) continue
+
+            val fullUrl = when {
+                href.startsWith("http://", true) || href.startsWith("https://", true) -> href
+                href.startsWith("/") -> "https://mirrors.lolinet.com$href"
+                else -> pageUrl + href.removePrefix("./")
+            }
+
+            val arbTag = when {
+                Regex("A17|_17_").containsMatchIn(fileName) -> "[A17 | ARB 5]"
+                fileName.contains("65-11-18") -> "[A16 | ARB 0]"
+                fileName.contains("65-25-3-4") -> "[A16 | ARB 1]"
+                fileName.contains("65-48-7") || fileName.contains("65-64-4") -> "[A16 | ARB 2]"
+                Regex("_16_|W3WW").containsMatchIn(fileName) -> "[A16]"
+                else -> "[STOCK]"
+            }
+            val savedTag = if (File(fwDir, fileName).exists()) "[SAVED] " else ""
+            results.add(MirrorBuildItem("$savedTag[$chanName] $arbTag $fileName", fileName, fullUrl, chanName, arbTag))
+        }
+        return results
+    }
+
+    fun fetchChannelBuilds(context: Context, channelChoiceIndex: Int): List<MirrorBuildItem> {
+        val fwDir = getFirmwareDir(context)
+        return when (channelChoiceIndex) {
+            0 -> { // All Global Channels
+                val list = mutableListOf<MirrorBuildItem>()
+                for (ch in listOf("RETAIL", "RETEU", "RETIN", "TELEU")) {
+                    val u = "$GLOBAL_ROOT$ch/"
+                    val html = fetchHtml(u) ?: continue
+                    list.addAll(parseZips(html, u, ch, fwDir))
+                }
+                list
+            }
+            1 -> fetchHtml(CN_ROOT)?.let { parseZips(it, CN_ROOT, "RETCN", fwDir) } ?: emptyList()
+            2 -> fetchHtml("${GLOBAL_ROOT}TELEU/")?.let { parseZips(it, "${GLOBAL_ROOT}TELEU/", "TELEU", fwDir) } ?: emptyList()
+            3 -> fetchHtml("${GLOBAL_ROOT}RETAIL/")?.let { parseZips(it, "${GLOBAL_ROOT}RETAIL/", "RETAIL", fwDir) } ?: emptyList()
+            4 -> fetchHtml("${GLOBAL_ROOT}RETEU/")?.let { parseZips(it, "${GLOBAL_ROOT}RETEU/", "RETEU", fwDir) } ?: emptyList()
+            5 -> fetchHtml("${GLOBAL_ROOT}RETIN/")?.let { parseZips(it, "${GLOBAL_ROOT}RETIN/", "RETIN", fwDir) } ?: emptyList()
+            else -> emptyList()
+        }
+    }
+
+    fun downloadFile(
+        urlStr: String,
+        destFile: File,
+        cancelFlag: AtomicBoolean,
+        onProgress: (Long, Long, Int) -> Unit
+    ): Boolean {
+        val partFile = File(destFile.parentFile, "${destFile.name}.part")
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 20000
+                readTimeout = 30000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15)")
+                instanceFollowRedirects = true
+            }
+            if (conn.responseCode !in 200..299) return false
+
+            val total = conn.contentLengthLong
+            var downloaded = 0L
+            var lastUiMs = 0L
+
+            BufferedInputStream(conn.inputStream, 65536).use { input ->
+                FileOutputStream(partFile).use { output ->
+                    val buf = ByteArray(65536)
+                    while (true) {
+                        if (cancelFlag.get()) {
+                            partFile.delete()
+                            return false
+                        }
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastUiMs >= 200) {
+                            val pct = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
+                            onProgress(downloaded, total, pct)
+                            lastUiMs = now
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            if (destFile.exists()) destFile.delete()
+            return partFile.renameTo(destFile)
+        } catch (_: Exception) {
+            partFile.delete()
+            return false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun extractZipStream(
+        inputStream: InputStream,
+        destDir: File,
+        onEntry: (String, Int) -> Unit
+    ): File? {
+        if (!destDir.exists()) destDir.mkdirs()
+        val canonicalDest = destDir.canonicalPath
+        var count = 0
+        var foundXml: File? = null
+
+        ZipInputStream(BufferedInputStream(inputStream, 65536)).use { zis ->
+            val buf = ByteArray(65536)
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val outFile = File(destDir, entry.name)
+                if (!outFile.canonicalPath.startsWith(canonicalDest)) {
+                    throw SecurityException("Blocked Zip Slip entry: ${entry.name}")
+                }
+                if (entry.isDirectory) {
+                    outFile.mkdirs()
+                } else {
+                    outFile.parentFile?.mkdirs()
+                    FileOutputStream(outFile).use { fos ->
+                        while (true) {
+                            val read = zis.read(buf)
+                            if (read <= 0) break
+                            fos.write(buf, 0, read)
+                        }
+                    }
+                    count++
+                    onEntry(outFile.name, count)
+                    if (outFile.name.equals("flashfile.xml", ignoreCase = true)) {
+                        foundXml = outFile
+                    }
+                }
+                zis.closeEntry()
+            }
+        }
+        return foundXml
+    }
+}

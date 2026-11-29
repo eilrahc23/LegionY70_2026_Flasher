@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.LegionY70Flasher" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#0076D2</item>
+        <item name="colorPrimaryVariant">#005299</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:statusBarColor">#141418</item>
+        <item name="android:windowBackground">#141418</item>
+    </style>
+</resources>

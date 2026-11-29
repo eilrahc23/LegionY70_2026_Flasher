@@ -1,0 +1,787 @@
+package com.legiony70.flasher
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.text.method.ScrollingMovementMethod
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ProgressBar
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val ACTION_USB_PERMISSION = "com.legiony70.flasher.USB_PERMISSION"
+    }
+
+    private lateinit var usbManager: UsbManager
+    private lateinit var fastboot: FastbootUsbEngine
+
+    private lateinit var tvUsbStatus: TextView
+    private lateinit var tvXmlInfo: TextView
+    private lateinit var tvProgress: TextView
+    private lateinit var tvConsole: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var spCarrier: Spinner
+    private lateinit var spFlashMode: Spinner
+    private lateinit var btnStartFlash: Button
+    private lateinit var btnCancelTask: Button
+
+    private var firmwareTreeUri: Uri? = null
+    private var localFirmwareDir: File? = null
+    private var parsedXml: ParsedFlashXml? = null
+    private var activeLogFile: File? = null
+    private val cancelDownloadFlag = AtomicBoolean(false)
+    private val uiScope = CoroutineScope(Dispatchers.Main + Job())
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            loadSafFirmwareFolder(uri)
+        }
+    }
+
+    private val zipPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            extractPickedZip(uri)
+        }
+    }
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == ACTION_USB_PERMISSION) {
+                val dev = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+                }
+                val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                if (granted && dev != null) {
+                    connectDevice(dev)
+                } else {
+                    appendLog("[WARNING] USB Permission denied by user.")
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
+        fastboot = FastbootUsbEngine(usbManager)
+
+        tvUsbStatus = findViewById(R.id.tvUsbStatus)
+        tvXmlInfo = findViewById(R.id.tvXmlInfo)
+        tvProgress = findViewById(R.id.tvProgress)
+        tvConsole = findViewById(R.id.tvConsole)
+        progressBar = findViewById(R.id.progressBar)
+        spCarrier = findViewById(R.id.spCarrier)
+        spFlashMode = findViewById(R.id.spFlashMode)
+        btnStartFlash = findViewById(R.id.btnStartFlash)
+        btnCancelTask = findViewById(R.id.btnCancelTask)
+
+        tvConsole.movementMethod = ScrollingMovementMethod()
+
+        val carriers = listOf(
+            "Do Not Change (Default)",
+            "retcn (China Retail)",
+            "retail (Global Retail)",
+            "reteu (Europe)",
+            "retin (India)",
+            "teleu (Europe Telecom)"
+        )
+        spCarrier.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, carriers)
+
+        val modes = listOf(
+            "Smart Auto-Detect (Auto Safe-Skip on Cross-Flash)",
+            "Safe Skip (Skip gpt.bin & bootloader.img)",
+            "Flash All (Flash All Partitions from XML)"
+        )
+        spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+
+        val filter = IntentFilter(ACTION_USB_PERMISSION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(usbReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(usbReceiver, filter)
+        }
+
+        findViewById<Button>(R.id.btnConnectUsb).setOnClickListener { requestFastbootUsb() }
+        findViewById<Button>(R.id.btnPickFirmwareDir).setOnClickListener { folderPicker.launch(null) }
+        findViewById<Button>(R.id.btnPickZip).setOnClickListener { zipPicker.launch(arrayOf("application/zip", "*/*")) }
+        findViewById<Button>(R.id.btnDownloadFirmware).setOnClickListener { showLolinetDownloaderDialog() }
+        findViewById<Button>(R.id.btnApplyCarrier).setOnClickListener { applyCarrierOnly() }
+        btnStartFlash.setOnClickListener { startFirmwareFlash() }
+        findViewById<Button>(R.id.btnCheckDevice).setOnClickListener { checkDeviceInfo() }
+        findViewById<Button>(R.id.btnFixFb).setOnClickListener { runSimpleFastboot("oem fb_mode_clear", "Fix Fastboot Stuck") }
+        findViewById<Button>(R.id.btnRebootBl).setOnClickListener { runSimpleFastboot("reboot-bootloader", "Reboot Bootloader") }
+        findViewById<Button>(R.id.btnRebootSys).setOnClickListener { runSimpleFastboot("reboot", "Reboot System") }
+        findViewById<Button>(R.id.btnUnlockData).setOnClickListener { copyUnlockData() }
+        findViewById<Button>(R.id.btnUnlockBl).setOnClickListener { promptUnlockBootloader() }
+        findViewById<Button>(R.id.btnRelockBl).setOnClickListener { runSafeRelockCheck() }
+        findViewById<Button>(R.id.btnClearLog).setOnClickListener {
+            tvConsole.text = ""
+            setProgressUi(0, "Status: Idle")
+        }
+        btnCancelTask.setOnClickListener {
+            cancelDownloadFlag.set(true)
+            appendLog("[CANCEL] Cancelling active download...")
+        }
+
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2 Ready.")
+        appendLog("Features: Direct lolinet Downloader, Built-in .ZIP Extractor, MD5 Check & ARB Relock Guard.")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cancelDownloadFlag.set(true)
+        try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}
+        fastboot.close()
+    }
+
+    private fun appendLog(msg: String) {
+        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val line = "[$ts] $msg"
+        runOnUiThread { tvConsole.append("$line\n") }
+        activeLogFile?.let { f ->
+            try { f.appendText("$line\n") } catch (_: Exception) {}
+        }
+    }
+
+    private fun setProgressUi(pct: Int, label: String) {
+        runOnUiThread {
+            progressBar.progress = pct.coerceIn(0, 100)
+            tvProgress.text = "$label ($pct%)"
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // BUILT-IN LOLINET DIRECT DOWNLOADER + .ZIP EXTRACTOR
+    // -------------------------------------------------------------------------
+    private fun showLolinetDownloaderDialog() {
+        val channels = arrayOf(
+            "Global - ALL Channels (RETAIL, RETEU, RETIN, TELEU)",
+            "China - RETCN (A16 / A17 CN)",
+            "Global - TELEU (OTA-Ready)",
+            "Global - RETAIL",
+            "Global - RETEU",
+            "Global - RETIN"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Select Official lolinet Channel")
+            .setItems(channels) { _, which ->
+                fetchAndShowBuilds(which, channels[which])
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun fetchAndShowBuilds(channelIdx: Int, channelLabel: String) {
+        uiScope.launch {
+            appendLog("Fetching live builds from lolinet ($channelLabel)...")
+            setProgressUi(10, "Scanning lolinet mirror...")
+            val builds = withContext(Dispatchers.IO) {
+                FirmwareDownloadAndZipManager.fetchChannelBuilds(this@MainActivity, channelIdx)
+            }
+            setProgressUi(0, "Status: Idle")
+            if (builds.isEmpty()) {
+                appendLog("[ERROR] Walang nakitang .zip build (offline o timeout).")
+                return@launch
+            }
+            val labels = builds.map { it.display }.toTypedArray()
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Select Firmware to Download (${builds.size})")
+                .setItems(labels) { _, idx ->
+                    startDirectDownload(builds[idx])
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+    }
+
+    private fun startDirectDownload(item: MirrorBuildItem) {
+        val fwDir = FirmwareDownloadAndZipManager.getFirmwareDir(this)
+        val destZip = File(fwDir, item.fileName)
+
+        if (destZip.exists()) {
+            AlertDialog.Builder(this)
+                .setTitle("Firmware Already Downloaded")
+                .setMessage("Nasa local FIRMWARE folder na ito:\n${destZip.name}\n\nGusto mo bang i-extract na lang ito?")
+                .setPositiveButton("Extract Now") { _, _ -> extractLocalZipFile(destZip) }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+
+        cancelDownloadFlag.set(false)
+        btnCancelTask.isEnabled = true
+        appendLog("Downloading ${item.fileName} from lolinet...")
+        uiScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                FirmwareDownloadAndZipManager.downloadFile(item.url, destZip, cancelDownloadFlag) { done, total, pct ->
+                    val mbDone = String.format(Locale.US, "%.1f", done / 1048576.0)
+                    val mbTot = if (total > 0) String.format(Locale.US, "%.1f", total / 1048576.0) else "?"
+                    setProgressUi(pct, "Downloading: $mbDone / $mbTot MB")
+                }
+            }
+            btnCancelTask.isEnabled = false
+            if (ok && destZip.exists()) {
+                setProgressUi(100, "Download Complete!")
+                appendLog("[OKAY] Saved firmware ZIP: ${destZip.absolutePath}")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Download Complete")
+                    .setMessage("Tapos na ang download! I-extract na ba ang ${destZip.name} at i-auto-load ang flashfile.xml?")
+                    .setPositiveButton("Extract & Load") { _, _ -> extractLocalZipFile(destZip) }
+                    .setNegativeButton("Later", null)
+                    .show()
+            } else {
+                setProgressUi(0, "Download Cancelled / Failed")
+                appendLog("[WARN] Download cancelled or failed.")
+            }
+        }
+    }
+
+    private fun extractLocalZipFile(zipFile: File) {
+        val outDir = File(zipFile.parentFile, zipFile.nameWithoutExtension)
+        uiScope.launch {
+            appendLog("Extracting ${zipFile.name} to ${outDir.name}...")
+            setProgressUi(15, "Extracting .ZIP...")
+            val xmlFile = withContext(Dispatchers.IO) {
+                FileInputStream(zipFile).use { fis ->
+                    FirmwareDownloadAndZipManager.extractZipStream(fis, outDir) { name, cnt ->
+                        setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+                    }
+                }
+            }
+            setProgressUi(100, "Extraction Complete!")
+            if (xmlFile != null && xmlFile.exists()) {
+                loadLocalFirmwareFolder(xmlFile.parentFile!!)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Delete Compressed .ZIP?")
+                    .setMessage("Naka-load na ang flashfile.xml! Gusto mo bang i-DELETE ang ${zipFile.name} para makatipid sa storage?")
+                    .setPositiveButton("Delete .ZIP") { _, _ ->
+                        if (zipFile.delete()) appendLog("[CLEANUP] Deleted ${zipFile.name}")
+                    }
+                    .setNegativeButton("Keep .ZIP", null)
+                    .show()
+            } else {
+                appendLog("[WARN] Extracted to ${outDir.absolutePath}, pero walang nakitang flashfile.xml.")
+            }
+        }
+    }
+
+    private fun extractPickedZip(uri: Uri) {
+        val fwDir = FirmwareDownloadAndZipManager.getFirmwareDir(this)
+        val outDir = File(fwDir, "Extracted_${System.currentTimeMillis()}")
+        uiScope.launch {
+            appendLog("Extracting selected .ZIP archive...")
+            setProgressUi(15, "Extracting .ZIP...")
+            val xmlFile = withContext(Dispatchers.IO) {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    FirmwareDownloadAndZipManager.extractZipStream(stream, outDir) { name, cnt ->
+                        setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+                    }
+                }
+            }
+            setProgressUi(100, "Extraction Complete!")
+            if (xmlFile != null && xmlFile.exists()) {
+                loadLocalFirmwareFolder(xmlFile.parentFile!!)
+            } else {
+                appendLog("[WARN] Extracted, pero walang nakitang flashfile.xml sa loob ng .ZIP.")
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // FIRMWARE LOADER (BOTH LOCAL FILE & SAF FOLDER)
+    // -------------------------------------------------------------------------
+    private fun loadLocalFirmwareFolder(dir: File) {
+        val xmlFile = File(dir, "flashfile.xml")
+        if (!xmlFile.exists()) {
+            appendLog("[ERROR] Walang flashfile.xml sa ${dir.absolutePath}")
+            return
+        }
+        try {
+            FileInputStream(xmlFile).use { stream ->
+                val parsed = ArbAndLogManager.parseFlashXml(stream)
+                if (parsed.model !in listOf("avr", "avr_cn", "avr_g")) {
+                    tvXmlInfo.text = "[BLOCKED] Unsupported model: ${parsed.model}"
+                    appendLog("[BLOCKED] Invalid phone_model '${parsed.model}' in XML.")
+                    return
+                }
+                localFirmwareDir = dir
+                firmwareTreeUri = null
+                parsedXml = parsed
+                tvXmlInfo.text = "[LOCAL] Model: ${parsed.model} | CID: ${parsed.cidValue} | Ver: ${parsed.softwareVersion}"
+                appendLog("[OKAY] Auto-loaded Verified XML: ${parsed.model} | ${parsed.softwareVersion} (${parsed.steps.size} steps)")
+            }
+        } catch (e: Exception) {
+            appendLog("[ERROR] Failed to parse flashfile.xml: ${e.message}")
+        }
+    }
+
+    private fun loadSafFirmwareFolder(treeUri: Uri) {
+        val root = DocumentFile.fromTreeUri(this, treeUri)
+        val xmlDoc = root?.findFile("flashfile.xml")
+        if (xmlDoc == null) {
+            appendLog("[ERROR] Walang nakitang flashfile.xml sa napiling folder!")
+            return
+        }
+        try {
+            contentResolver.openInputStream(xmlDoc.uri)?.use { stream ->
+                val parsed = ArbAndLogManager.parseFlashXml(stream)
+                if (parsed.model !in listOf("avr", "avr_cn", "avr_g")) {
+                    tvXmlInfo.text = "[BLOCKED] Unsupported model: ${parsed.model}"
+                    appendLog("[BLOCKED] Invalid phone_model '${parsed.model}' in XML.")
+                    return
+                }
+                firmwareTreeUri = treeUri
+                localFirmwareDir = null
+                parsedXml = parsed
+                tvXmlInfo.text = "Model: ${parsed.model} | CID: ${parsed.cidValue} | Ver: ${parsed.softwareVersion}"
+                appendLog("[OKAY] Loaded Verified XML: ${parsed.model} | ${parsed.softwareVersion} (${parsed.steps.size} steps)")
+            }
+        } catch (e: Exception) {
+            appendLog("[ERROR] Failed to parse flashfile.xml: ${e.message}")
+        }
+    }
+
+    private fun openFirmwareEntry(filename: String): Pair<InputStream, Long>? {
+        localFirmwareDir?.let { dir ->
+            val f = File(dir, filename)
+            if (f.exists()) return Pair(FileInputStream(f), f.length())
+            return null
+        }
+        firmwareTreeUri?.let { uri ->
+            val doc = DocumentFile.fromTreeUri(this, uri)?.findFile(filename) ?: return null
+            val stream = contentResolver.openInputStream(doc.uri) ?: return null
+            return Pair(stream, doc.length())
+        }
+        return null
+    }
+
+    // -------------------------------------------------------------------------
+    // USB & FASTBOOT CONTROLS
+    // -------------------------------------------------------------------------
+    private fun requestFastbootUsb() {
+        val dev = fastboot.findFastbootDevice()
+        if (dev == null) {
+            tvUsbStatus.text = "USB Status: No Fastboot device found!"
+            appendLog("[ERROR] Walang naka-detect na Fastboot device sa OTG. Siguraduhing nasa Fastboot screen ang Legion Y70.")
+            return
+        }
+        if (usbManager.hasPermission(dev)) {
+            connectDevice(dev)
+        } else {
+            val pi = PendingIntent.getBroadcast(this, 0, Intent(ACTION_USB_PERMISSION), PendingIntent.FLAG_MUTABLE)
+            usbManager.requestPermission(dev, pi)
+        }
+    }
+
+    private fun connectDevice(dev: UsbDevice) {
+        if (fastboot.open(dev)) {
+            tvUsbStatus.text = "USB Status: CONNECTED (${dev.productName ?: "Fastboot Device"})"
+            appendLog("[OKAY] Connected to Fastboot USB: ${dev.deviceName}")
+        } else {
+            tvUsbStatus.text = "USB Status: Failed to claim Fastboot interface"
+            appendLog("[ERROR] Failed to open Fastboot USB interface.")
+        }
+    }
+
+    private fun ensureConnected(): Boolean {
+        if (!fastboot.isConnected) {
+            appendLog("[ERROR] Walang naka-konektang Fastboot USB device. Pindutin muna ang 'Connect Fastboot USB Device'.")
+            return false
+        }
+        return true
+    }
+
+    private fun extractVar(output: String, key: String): String {
+        val m = Regex("(?m)${Regex.escape(key)}:\s*(.+)").find(output)
+        return m?.groupValues?.get(1)?.trim() ?: "UNKNOWN"
+    }
+
+    private fun extractJoinedVar(output: String, prefix: String): String {
+        val parts = Regex("${Regex.escape(prefix)}\[\d+\]:\s*(.+)").findAll(output)
+            .map { it.groupValues[1].trim() }
+            .toList()
+        return if (parts.isNotEmpty()) parts.joinToString("") else extractVar(output, prefix)
+    }
+
+    private fun runSimpleFastboot(cmd: String, label: String) {
+        if (!ensureConnected()) return
+        uiScope.launch {
+            appendLog("Running $label ($cmd)...")
+            val res = withContext(Dispatchers.IO) { fastboot.sendCommand(cmd) }
+            appendLog(if (res.success) "[OKAY] ${res.fullOutput}" else "[FAILED] ${res.fullOutput}")
+        }
+    }
+
+    private fun checkDeviceInfo() {
+        if (!ensureConnected()) return
+        uiScope.launch {
+            appendLog("=== CHECKING DEVICE / BL INFO ===")
+            val res = withContext(Dispatchers.IO) { fastboot.getvarAll() }
+            if (!res.success) {
+                appendLog("[ERROR] ${res.fullOutput}")
+                return@launch
+            }
+            val out = res.fullOutput
+            val serial = extractVar(out, "serialno")
+            val product = extractVar(out, "product")
+            val cid = extractVar(out, "cid")
+            val carrier = extractVar(out, "ro.carrier")
+            val secState = extractVar(out, "securestate")
+            val bl = extractJoinedVar(out, "version-bootloader")
+            val fp = extractJoinedVar(out, "ro.build.fingerprint")
+            val arb = ArbAndLogManager.getBuildArbInfo(fp)
+            val isLocked = secState.contains("flashing_locked", ignoreCase = true)
+
+            appendLog("Serial     : $serial")
+            appendLog("Product    : $product | CID: $cid | Carrier: $carrier")
+            appendLog("State      : $secState")
+            appendLog("Bootloader : $bl")
+            appendLog("DetectedARB: ${arb.label}")
+
+            if (arb.index >= 0) {
+                ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, serial, arb.index, arb.label, isLocked, fp)
+            }
+        }
+    }
+
+    private fun copyUnlockData() {
+        if (!ensureConnected()) return
+        uiScope.launch {
+            appendLog("Fetching bootloader unlock data...")
+            val res = withContext(Dispatchers.IO) { fastboot.sendCommand("oem get_unlock_data") }
+            if (!res.success) {
+                appendLog("[ERROR] ${res.fullOutput}")
+                return@launch
+            }
+            val clean = res.infoLines.joinToString("") { it.trim() }
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("UnlockData", clean))
+            appendLog("[OKAY] Clean Unlock Data copied to clipboard: $clean")
+        }
+    }
+
+    private fun promptUnlockBootloader() {
+        if (!ensureConnected()) return
+        val input = EditText(this).apply { hint = "Paste Bootloader Unlock Key" }
+        AlertDialog.Builder(this)
+            .setTitle("Unlock Bootloader (Wipes Data)")
+            .setMessage("WARNING: Unlocking wipes all userdata. Siguraduhing naka-ON ang OEM Unlocking.")
+            .setView(input)
+            .setPositiveButton("UNLOCK") { _, _ ->
+                val key = input.text.toString().replace(Regex("\s+"), "")
+                if (key.isNotBlank()) runSimpleFastboot("oem unlock $key", "Unlock Bootloader")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun applyCarrierOnly() {
+        if (!ensureConnected()) return
+        val choice = spCarrier.selectedItem.toString()
+        val m = Regex("^(retcn|retail|reteu|retin|teleu)\b").find(choice)
+        if (m == null) {
+            appendLog("[WARNING] Pumili muna ng specific carrier (retcn/retail/reteu/retin/teleu).")
+            return
+        }
+        val carrier = m.groupValues[1]
+        runSimpleFastboot("oem config carrier $carrier", "Apply Carrier -> $carrier")
+    }
+
+    private fun runSafeRelockCheck() {
+        if (!ensureConnected()) return
+        uiScope.launch {
+            appendLog("=== RUNNING BOOTLOADER RELOCK READINESS CHECK ===")
+            val res = withContext(Dispatchers.IO) { fastboot.getvarAll() }
+            if (!res.success) {
+                appendLog("[ERROR] ${res.fullOutput}")
+                return@launch
+            }
+
+            val allVars = res.fullOutput
+            val secState = extractVar(allVars, "securestate")
+            if (secState.contains("flashing_locked", ignoreCase = true)) {
+                appendLog("[INFO] Bootloader is ALREADY LOCKED.")
+                return@launch
+            }
+
+            val serial = extractVar(allVars, "serialno")
+            val cid = extractVar(allVars, "cid")
+            val channel = extractVar(allVars, "ro.carrier")
+            val verity = extractVar(allVars, "verity-state")
+            val currentBL = extractJoinedVar(allVars, "version-bootloader")
+            val fingerprint = extractJoinedVar(allVars, "ro.build.fingerprint")
+
+            val issues = mutableListOf<String>()
+            val warnings = mutableListOf<String>()
+
+            if (fingerprint == "UNKNOWN" || !fingerprint.contains("user/release-keys")) {
+                issues.add("[FAIL] Unofficial build o hindi mabasa ang fingerprint ($fingerprint).")
+            }
+
+            val blHash = Regex("-([a-fA-F0-9]{5,8})$").find(currentBL)?.groupValues?.get(1) ?: ""
+            if (blHash.isBlank() || !fingerprint.contains(blHash, ignoreCase = true)) {
+                issues.add("[FAIL] Bootloader/OS Hash Mismatch (BL Hash '$blHash' hindi tugma sa fingerprint).")
+            }
+
+            if (!verity.contains("enforcing", ignoreCase = true)) {
+                issues.add("[FAIL] Verity state ay '$verity' (dapat 'enforcing').")
+            }
+
+            val osArb = ArbAndLogManager.getBuildArbInfo(fingerprint)
+            val blArb = ArbAndLogManager.getBuildArbInfo(currentBL)
+            val arbRec = ArbAndLogManager.getDeviceArbRecord(this@MainActivity, serial)
+
+            if (osArb.index >= 0) {
+                ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, serial, osArb.index, osArb.label, false, fingerprint)
+            }
+
+            if (blArb.index >= 0 && osArb.index in 0 until blArb.index) {
+                issues.add("[FAIL] ARB Mismatch: Mas mababa ang OS (${osArb.label}) kaysa sa Bootloader (${blArb.label}). BAWAL I-RELOCK!")
+            } else if (arbRec != null && arbRec.maxLockedArb > osArb.index) {
+                issues.add("[FAIL] Recorded Locked ARB History: Nag-lock na dati ang unit na ito sa ${arbRec.maxLockedLabel}. BAWAL I-RELOCK sa ${osArb.label}!")
+            } else if (osArb.index in 0..4) {
+                warnings.add("[ARB WARNING] Nasa ${osArb.label} ka (mas mababa sa A17 / ARB 5). Safe lang mag-relock kung HINDI pa nakapag-A17 nang NAKA-LOCK ang bootloader (hal. nag-A17 via OTA habang naka-lock ang BL, o nag-flash ng A17 tapos nag-relock ng BL). Kung nakapag-A17 ka man dati pero hindi nag-relock (nanatiling UNLOCKED), HINDI tumaas ang ARB index.")
+            }
+
+            if (issues.isNotEmpty()) {
+                issues.forEach { appendLog(it) }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("HINDI PA SAFE MAG-RELOCK")
+                    .setMessage(issues.joinToString("\n\n") + "\n\nMananatiling UNLOCKED ang bootloader para iwas bootloop.")
+                    .setPositiveButton("OK", null)
+                    .show()
+                return@launch
+            }
+
+            val summary = buildString {
+                append("Serial: $serial\n")
+                append("OS ARB: ${osArb.label} | BL ARB: ${blArb.label}\n")
+                append("CID: $cid | Channel: $channel | Verity: $verity\n\n")
+                if (warnings.isNotEmpty()) append(warnings.joinToString("\n")).append("\n\n")
+                append("Mag-fa-factory reset ang phone kapag ni-relock. Ituloy?")
+            }
+
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Relock Readiness Check - READY")
+                .setMessage(summary)
+                .setPositiveButton("YES - RELOCK") { _, _ ->
+                    if (osArb.index in 0..4) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("FINAL ARB RPMB CONFIRMATION")
+                            .setMessage(
+                                "Tataas lang ang ARB index kapag NAKA-LOCK ang bootloader noong nag-A17 (OTA habang locked, o nag-flash ng A17 tapos nag-relock ng BL).\n\n" +
+                                "Kung hindi ka nag-relock habang naka-A17, HINDI tumaas ang ARB index at safe pa ring mag-relock sa ${osArb.label}.\n\n" +
+                                "Sigurado ka bang HINDI pa nag-boot nang NAKA-LOCK sa A17 ang unit na ito?"
+                            )
+                            .setPositiveButton("YES - SAFE TO LOCK") { _, _ ->
+                                executeFlashingLock(serial, osArb, fingerprint)
+                            }
+                            .setNegativeButton("CANCEL", null)
+                            .show()
+                    } else {
+                        executeFlashingLock(serial, osArb, fingerprint)
+                    }
+                }
+                .setNegativeButton("STAY UNLOCKED", null)
+                .show()
+        }
+    }
+
+    private fun executeFlashingLock(serial: String, osArb: ArbInfo, fingerprint: String) {
+        uiScope.launch {
+            appendLog("[ACTION] Sending 'flashing lock'...")
+            val res = withContext(Dispatchers.IO) { fastboot.sendCommand("flashing lock", 60000) }
+            if (res.success) {
+                if (osArb.index >= 0) {
+                    ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, serial, osArb.index, osArb.label, true, fingerprint)
+                }
+                appendLog("[OKAY] Confirm 'Lock the bootloader' on your phone screen.")
+            } else {
+                appendLog("[ERROR] ${res.fullOutput}")
+            }
+        }
+    }
+
+    private fun startFirmwareFlash() {
+        if (!ensureConnected()) return
+        val xml = parsedXml
+        if (xml == null || (localFirmwareDir == null && firmwareTreeUri == null)) {
+            appendLog("[WARNING] Pumili muna ng extracted firmware folder o mag-extract ng .ZIP ROM.")
+            return
+        }
+
+        uiScope.launch {
+            btnStartFlash.isEnabled = false
+            try {
+                appendLog("=== DETECTING DEVICE FOR FLASH MODE ===")
+                val varRes = withContext(Dispatchers.IO) { fastboot.getvarAll() }
+                if (!varRes.success) {
+                    appendLog("[ERROR] ${varRes.fullOutput}")
+                    return@launch
+                }
+
+                val allVars = varRes.fullOutput
+                val devProduct = extractVar(allVars, "product")
+                if (devProduct != "UNKNOWN" && !devProduct.startsWith("avr")) {
+                    appendLog("[BLOCKED] Connected device '$devProduct' is NOT Legion Y70 (avr)!")
+                    return@launch
+                }
+
+                val devSerial = extractVar(allVars, "serialno")
+                val devCid = extractVar(allVars, "cid")
+                val devCarrier = extractVar(allVars, "ro.carrier")
+                val secState = extractVar(allVars, "securestate")
+                val isLocked = secState.contains("flashing_locked", ignoreCase = true)
+                val devFp = extractJoinedVar(allVars, "ro.build.fingerprint")
+
+                val isCnHw = devCid == "0x000B"
+                val isCnXml = xml.model == "avr_cn" || xml.cidValue == "0x000B" || xml.softwareVersion.contains("retcn", true)
+                val isCrossFlash = (isCnHw && !isCnXml) || (!isCnHw && devCid != "UNKNOWN" && isCnXml)
+
+                if (isCrossFlash && isLocked) {
+                    appendLog("[BLOCKED] Cannot cross-flash while bootloader is LOCKED!")
+                    return@launch
+                }
+
+                val modeIdx = spFlashMode.selectedItemPosition
+                val useFullStock = when (modeIdx) {
+                    2 -> true
+                    1 -> false
+                    else -> !isCrossFlash && isLocked
+                }
+
+                val carrierChoice = spCarrier.selectedItem.toString()
+                val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\b").find(carrierChoice)?.groupValues?.get(1)
+
+                val fromMeta = ArbAndLogManager.getRomVersionMeta(devFp, devCid, devCarrier)
+                val toMeta = ArbAndLogManager.getRomVersionMeta(xml.softwareVersion, xml.model, targetCarrier ?: "")
+                val actionType = ArbAndLogManager.getTransitionType(fromMeta, toMeta)
+
+                activeLogFile = ArbAndLogManager.createFlashLogFile(this@MainActivity, actionType, fromMeta.tag, toMeta.tag)
+                appendLog("Flash Log Created: ${activeLogFile?.name}")
+
+                val preArb = ArbAndLogManager.getBuildArbInfo(devFp)
+                if (preArb.index >= 0) {
+                    ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp)
+                }
+
+                // MD5 Verification
+                appendLog("=== VERIFYING MD5 INTEGRITY ===")
+                setProgressUi(5, "Verifying MD5...")
+                val flashSteps = xml.steps.filter { step ->
+                    val isBoot = step.partition in listOf("partition", "bootloader") || step.filename in listOf("gpt.bin", "bootloader.img")
+                    step.operation == "flash" && (useFullStock || !isBoot)
+                }
+
+                for ((idx, step) in flashSteps.withIndex()) {
+                    if (step.md5.isBlank()) {
+                        appendLog("[BLOCKED] No MD5 hash in XML for ${step.filename}")
+                        return@launch
+                    }
+                    val actualMd5 = withContext(Dispatchers.IO) {
+                        val entry = openFirmwareEntry(step.filename) ?: return@withContext null
+                        entry.first.use { ArbAndLogManager.computeMd5(it) }
+                    }
+                    if (actualMd5 == null) {
+                        appendLog("[BLOCKED] Missing file: ${step.filename}")
+                        return@launch
+                    }
+                    if (!actualMd5.equals(step.md5, ignoreCase = true)) {
+                        appendLog("[BLOCKED] MD5 MISMATCH on ${step.filename}! Expected ${step.md5}, got $actualMd5")
+                        return@launch
+                    }
+                    val pct = 5 + ((idx + 1) * 15 / maxOf(1, flashSteps.size))
+                    setProgressUi(pct, "MD5 OK (${idx + 1}/${flashSteps.size})")
+                }
+                appendLog("[PASS] All ${flashSteps.size} files passed MD5 check!")
+
+                // Flashing Loop
+                appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
+                val total = maxOf(1, xml.steps.size)
+                for ((i, step) in xml.steps.withIndex()) {
+                    val pct = 20 + ((i + 1) * 75 / total)
+                    setProgressUi(pct, "Flashing ${i + 1}/$total: ${step.partition}")
+
+                    val isBoot = step.partition in listOf("partition", "bootloader") || step.filename in listOf("gpt.bin", "bootloader.img")
+                    if (!useFullStock && isBoot) {
+                        appendLog("[AUTO-SKIPPED] ${step.operation} ${step.partition} (${step.filename})")
+                        continue
+                    }
+
+                    when (step.operation) {
+                        "flash" -> {
+                            appendLog("Flashing ${step.partition} (${step.filename})...")
+                            val res = withContext(Dispatchers.IO) {
+                                val entry = openFirmwareEntry(step.filename)
+                                    ?: return@withContext FastbootResponse(false, "FAIL", "Cannot open ${step.filename}", emptyList())
+                                entry.first.use { stream ->
+                                    fastboot.flashStream(step.partition, stream, entry.second)
+                                }
+                            }
+                            if (res.success) appendLog("[OKAY] ${step.partition} (${step.filename})")
+                            else appendLog("[FAILED] ${step.partition} -> ${res.fullOutput}")
+                        }
+                        "erase" -> {
+                            appendLog("Erasing ${step.partition}...")
+                            val res = withContext(Dispatchers.IO) { fastboot.sendCommand("erase:${step.partition}", 60000) }
+                            appendLog(if (res.success) "[OKAY] Erased ${step.partition}" else "[FAILED] ${res.fullOutput}")
+                        }
+                        "oem" -> {
+                            appendLog("OEM: ${step.varCmd}")
+                            withContext(Dispatchers.IO) { fastboot.sendCommand("oem ${step.varCmd}", 30000) }
+                        }
+                    }
+                }
+
+                if (targetCarrier != null) {
+                    setProgressUi(97, "Applying carrier ($targetCarrier)...")
+                    val carRes = withContext(Dispatchers.IO) { fastboot.sendCommand("oem config carrier $targetCarrier") }
+                    appendLog(if (carRes.success) "[OKAY] Carrier set to $targetCarrier" else "[WARN] ${carRes.fullOutput}")
+                }
+
+                setProgressUi(100, "Flash Complete!")
+                appendLog("=== FLASHING COMPLETED! ===")
+            } finally {
+                activeLogFile = null
+                btnStartFlash.isEnabled = true
+            }
+        }
+    }
+}

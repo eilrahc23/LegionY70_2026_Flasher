@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <usb-device class="255" subclass="66" protocol="3" />
+    <usb-device vendor-id="8888" />
+    <usb-device vendor-id="6127" />
+    <usb-device vendor-id="6353" />
+</resources>
