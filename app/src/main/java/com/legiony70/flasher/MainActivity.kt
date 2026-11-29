@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.PendingIntent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -110,6 +112,13 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        val rootView = findViewById<android.view.View>(R.id.rootContainer)
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+            insets
+        }
+
         usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
         fastboot = FastbootUsbEngine(usbManager)
 
@@ -162,6 +171,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnRebootSys).setOnClickListener { runSimpleFastboot("reboot", "Reboot System") }
         findViewById<Button>(R.id.btnUnlockData).setOnClickListener { copyUnlockData() }
         findViewById<Button>(R.id.btnUnlockBl).setOnClickListener { promptUnlockBootloader() }
+        findViewById<Button>(R.id.btnMotoUnlockPortal).setOnClickListener { openMotorolaUnlockPortal() }
         findViewById<Button>(R.id.btnRelockBl).setOnClickListener { runSafeRelockCheck() }
         findViewById<Button>(R.id.btnClearLog).setOnClickListener {
             tvConsole.text = ""
@@ -177,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.3 Ready.")
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.5 Ready.")
         appendLog("Features: Direct lolinet Downloader, Built-in .ZIP Extractor, MD5 Check & ARB Relock Guard.")
     }
 
@@ -373,10 +383,8 @@ class MainActivity : AppCompatActivity() {
             setProgressUi(15, "Extracting .ZIP...")
             val xmlFile = try {
                 withContext(Dispatchers.IO) {
-                    FileInputStream(zipFile).use { fis ->
-                        FirmwareDownloadAndZipManager.extractZipStream(fis, outDir) { name, cnt ->
-                            setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
-                        }
+                    FirmwareDownloadAndZipManager.extractZipFileFast(zipFile, outDir) { name, pct ->
+                        setProgressUi(pct, "Fast Extracting: $name")
                     }
                 }
             } finally {
@@ -596,6 +604,16 @@ class MainActivity : AppCompatActivity() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("UnlockData", clean))
             appendLog("[OKAY] Clean Unlock Data copied to clipboard: $clean")
+        }
+    }
+
+    private fun openMotorolaUnlockPortal() {
+        val url = "https://motorola-global-portal.custhelp.com/app/standalone/bootloader/unlock-your-device-a"
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            appendLog("[WEB] Opening Motorola Bootloader Unlock Portal...")
+        } catch (e: Exception) {
+            appendLog("[ERROR] Cannot open browser: ${e.message}")
         }
     }
 

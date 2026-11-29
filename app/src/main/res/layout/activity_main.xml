@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     android:orientation="vertical"
     android:background="#141418">
 
@@ -289,6 +291,17 @@
                         android:textSize="12sp"
                         android:textAllCaps="false" />
                 </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnMotoUnlockPortal"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="4dp"
+                    android:text="Open Motorola Unlock Portal (Browser)"
+                    android:backgroundTint="#1E5AA8"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textAllCaps="false" />
 
                 <Button
                     android:id="@+id/btnRelockBl"
