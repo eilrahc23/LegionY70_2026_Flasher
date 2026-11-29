@@ -1,6 +1,9 @@
 package com.legiony70.flasher
 
+import android.Manifest
 import android.app.PendingIntent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -12,6 +15,10 @@ import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.PowerManager
+import android.view.WindowManager
+import android.provider.Settings
 import android.text.method.ScrollingMovementMethod
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -60,6 +67,11 @@ class MainActivity : AppCompatActivity() {
     private var parsedXml: ParsedFlashXml? = null
     private var activeLogFile: File? = null
     private val cancelDownloadFlag = AtomicBoolean(false)
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var activeTaskTitle: String? = null
+    private var lastNotifUpdateMs: Long = 0L
+
+    private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
     private val uiScope = CoroutineScope(Dispatchers.Main + Job())
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -140,7 +152,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnConnectUsb).setOnClickListener { requestFastbootUsb() }
         findViewById<Button>(R.id.btnPickFirmwareDir).setOnClickListener { folderPicker.launch(null) }
-        findViewById<Button>(R.id.btnPickZip).setOnClickListener { zipPicker.launch(arrayOf("application/zip", "*/*")) }
+        findViewById<Button>(R.id.btnPickZip).setOnClickListener { ensurePublicDownloadAccess { zipPicker.launch(arrayOf("application/zip", "*/*")) } }
         findViewById<Button>(R.id.btnDownloadFirmware).setOnClickListener { showLolinetDownloaderDialog() }
         findViewById<Button>(R.id.btnApplyCarrier).setOnClickListener { applyCarrierOnly() }
         btnStartFlash.setOnClickListener { startFirmwareFlash() }
@@ -160,15 +172,51 @@ class MainActivity : AppCompatActivity() {
             appendLog("[CANCEL] Cancelling active download...")
         }
 
-        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2 Ready.")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.3 Ready.")
         appendLog("Features: Direct lolinet Downloader, Built-in .ZIP Extractor, MD5 Check & ARB Relock Guard.")
     }
 
     override fun onDestroy() {
         super.onDestroy()
         cancelDownloadFlag.set(true)
+        setKeepAwake(false)
         try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}
         fastboot.close()
+    }
+
+    private fun setKeepAwake(active: Boolean, taskTitle: String = "Legion Y70 Flasher") {
+        runOnUiThread {
+            if (active) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        try {
+            if (active) {
+                activeTaskTitle = taskTitle
+                lastNotifUpdateMs = 0L
+                TaskForegroundService.start(this, taskTitle, "Starting...", 0)
+                if (wakeLock == null) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LegionY70Flasher::ActiveTaskLock")
+                }
+                if (wakeLock?.isHeld == false) {
+                    wakeLock?.acquire(60 * 60 * 1000L)
+                }
+            } else {
+                activeTaskTitle = null
+                TaskForegroundService.stop(this)
+                if (wakeLock?.isHeld == true) {
+                    wakeLock?.release()
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     private fun appendLog(msg: String) {
@@ -181,16 +229,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setProgressUi(pct: Int, label: String) {
+        val clamped = pct.coerceIn(0, 100)
         runOnUiThread {
-            progressBar.progress = pct.coerceIn(0, 100)
-            tvProgress.text = "$label ($pct%)"
+            progressBar.progress = clamped
+            tvProgress.text = "$label ($clamped%)"
+        }
+        val title = activeTaskTitle
+        if (title != null) {
+            val now = System.currentTimeMillis()
+            if (now - lastNotifUpdateMs >= 400 || clamped == 100) {
+                lastNotifUpdateMs = now
+                try {
+                    TaskForegroundService.update(this, title, "$label ($clamped%)", clamped)
+                } catch (_: Exception) {}
+            }
         }
     }
 
     // -------------------------------------------------------------------------
     // BUILT-IN LOLINET DIRECT DOWNLOADER + .ZIP EXTRACTOR
     // -------------------------------------------------------------------------
+    private fun ensurePublicDownloadAccess(onReady: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            AlertDialog.Builder(this)
+                .setTitle("Allow Access to Download Folder")
+                .setMessage(
+                    "Para diretsong ma-save ang firmware sa public Download/LegionY70_FIRMWARE folder (hindi sa Android/data), i-ON ang 'Allow access to manage all files' para sa Legion Y70 Flasher."
+                )
+                .setPositiveButton("Open Settings") { _, _ ->
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+                .setNegativeButton("Use App Folder") { _, _ -> onReady() }
+                .show()
+            return
+        }
+        onReady()
+    }
+
     private fun showLolinetDownloaderDialog() {
+        ensurePublicDownloadAccess { openLolinetChannelPicker() }
+    }
+
+    private fun openLolinetChannelPicker() {
         val channels = arrayOf(
             "Global - ALL Channels (RETAIL, RETEU, RETIN, TELEU)",
             "China - RETCN (A16 / A17 CN)",
@@ -248,13 +335,18 @@ class MainActivity : AppCompatActivity() {
         cancelDownloadFlag.set(false)
         btnCancelTask.isEnabled = true
         appendLog("Downloading ${item.fileName} from lolinet...")
+        setKeepAwake(true, "Downloading Firmware")
         uiScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                FirmwareDownloadAndZipManager.downloadFile(item.url, destZip, cancelDownloadFlag) { done, total, pct ->
-                    val mbDone = String.format(Locale.US, "%.1f", done / 1048576.0)
-                    val mbTot = if (total > 0) String.format(Locale.US, "%.1f", total / 1048576.0) else "?"
-                    setProgressUi(pct, "Downloading: $mbDone / $mbTot MB")
+            val ok = try {
+                withContext(Dispatchers.IO) {
+                    FirmwareDownloadAndZipManager.downloadFile(item.url, destZip, cancelDownloadFlag) { done, total, pct ->
+                        val mbDone = String.format(Locale.US, "%.1f", done / 1048576.0)
+                        val mbTot = if (total > 0) String.format(Locale.US, "%.1f", total / 1048576.0) else "?"
+                        setProgressUi(pct, "Downloading: $mbDone / $mbTot MB")
+                    }
                 }
+            } finally {
+                setKeepAwake(false)
             }
             btnCancelTask.isEnabled = false
             if (ok && destZip.exists()) {
@@ -275,15 +367,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun extractLocalZipFile(zipFile: File) {
         val outDir = File(zipFile.parentFile, zipFile.nameWithoutExtension)
+        setKeepAwake(true, "Extracting Firmware .ZIP")
         uiScope.launch {
             appendLog("Extracting ${zipFile.name} to ${outDir.name}...")
             setProgressUi(15, "Extracting .ZIP...")
-            val xmlFile = withContext(Dispatchers.IO) {
-                FileInputStream(zipFile).use { fis ->
-                    FirmwareDownloadAndZipManager.extractZipStream(fis, outDir) { name, cnt ->
-                        setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+            val xmlFile = try {
+                withContext(Dispatchers.IO) {
+                    FileInputStream(zipFile).use { fis ->
+                        FirmwareDownloadAndZipManager.extractZipStream(fis, outDir) { name, cnt ->
+                            setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+                        }
                     }
                 }
+            } finally {
+                setKeepAwake(false)
             }
             setProgressUi(100, "Extraction Complete!")
             if (xmlFile != null && xmlFile.exists()) {
@@ -305,15 +402,20 @@ class MainActivity : AppCompatActivity() {
     private fun extractPickedZip(uri: Uri) {
         val fwDir = FirmwareDownloadAndZipManager.getFirmwareDir(this)
         val outDir = File(fwDir, "Extracted_${System.currentTimeMillis()}")
+        setKeepAwake(true, "Extracting Firmware .ZIP")
         uiScope.launch {
             appendLog("Extracting selected .ZIP archive...")
             setProgressUi(15, "Extracting .ZIP...")
-            val xmlFile = withContext(Dispatchers.IO) {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    FirmwareDownloadAndZipManager.extractZipStream(stream, outDir) { name, cnt ->
-                        setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+            val xmlFile = try {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        FirmwareDownloadAndZipManager.extractZipStream(stream, outDir) { name, cnt ->
+                            setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+                        }
                     }
                 }
+            } finally {
+                setKeepAwake(false)
             }
             setProgressUi(100, "Extraction Complete!")
             if (xmlFile != null && xmlFile.exists()) {
@@ -647,6 +749,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        setKeepAwake(true, "Flashing Legion Y70 Firmware")
         uiScope.launch {
             btnStartFlash.isEnabled = false
             try {
@@ -779,6 +882,7 @@ class MainActivity : AppCompatActivity() {
                 setProgressUi(100, "Flash Complete!")
                 appendLog("=== FLASHING COMPLETED! ===")
             } finally {
+                setKeepAwake(false)
                 activeLogFile = null
                 btnStartFlash.isEnabled = true
             }

@@ -1,6 +1,8 @@
 package com.legiony70.flasher
 
 import android.content.Context
+import android.os.Build
+import android.os.Environment
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -24,10 +26,22 @@ object FirmwareDownloadAndZipManager {
     private const val GLOBAL_ROOT = "https://mirrors.lolinet.com/firmware/lenomola/2026/avr/official/"
     private const val CN_ROOT = "https://mirrors.lolinet.com/firmware/lenomola/2026/avr_retcn/official/RETCN/"
 
+    fun hasPublicStorageAccess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+    }
+
     fun getFirmwareDir(context: Context): File {
-        val dir = File(context.getExternalFilesDir(null), "FIRMWARE")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        val baseDir = if (hasPublicStorageAccess()) {
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LegionY70_FIRMWARE")
+        } else {
+            File(context.getExternalFilesDir(null), "FIRMWARE")
+        }
+        if (!baseDir.exists()) baseDir.mkdirs()
+        return baseDir
     }
 
     private fun fetchHtml(urlStr: String, timeoutMs: Int = 10000): String? {
