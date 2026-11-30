@@ -187,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.7 Ready.")
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.8 Ready.")
         appendLog("Storage: /Download/LegionY70_Toolkit/ (FIRMWARE & Logs)")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")
@@ -604,7 +604,15 @@ class MainActivity : AppCompatActivity() {
                 appendLog("[ERROR] ${res.fullOutput}")
                 return@launch
             }
-            val clean = res.infoLines.joinToString("") { it.trim() }
+            val clean = res.infoLines
+                .map { it.replace(Regex("(?i)unlock\\s*data:?"), "").replace(Regex("\\s+"), "") }
+                .filter { it.isNotBlank() && Regex("^[0-9A-Fa-f#]+$").matches(it) }
+                .joinToString("")
+                .ifBlank {
+                    res.infoLines.joinToString("") {
+                        it.replace(Regex("(?i)unlock\\s*data:?"), "").replace(Regex("\\s+"), "")
+                    }
+                }
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("UnlockData", clean))
             appendLog("[OKAY] Clean Unlock Data copied to clipboard: $clean")
