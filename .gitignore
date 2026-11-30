@@ -1,0 +1,35 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.bin
+*.ear
+*.war
+
+# Archives & extracted firmware packages
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.zst
+
+# Gradle & build outputs
+.gradle/
+build/
+app/build/
+local.properties
+
+# Android Studio & IDE files
+*.iml
+.idea/
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Logs & temporary workspace folders
+*.log
+work_*/
