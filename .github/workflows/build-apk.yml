@@ -1,4 +1,4 @@
-name: Build Legion Y70 Flasher APK v2
+name: Build Legion Y70 Flasher APK
 
 on:
   push:
@@ -39,8 +39,8 @@ jobs:
       - name: Prepare Release APK
         id: pkg
         run: |
-          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts || echo "2.9.2")
-          APK_NAME="Legion_Y70_Flasher_v${VER}.apk"
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts || echo "2.9.3")
+          APK_NAME="Legion_Y70_Flasher.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
@@ -48,16 +48,16 @@ jobs:
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Legion_Y70_Flasher_Toolkit_v${{ steps.pkg.outputs.version }}_APK
+          name: Legion_Y70_Flasher_APK
           path: ${{ steps.pkg.outputs.apk_name }}
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.pkg.outputs.version }}
-          name: Legion Y70 (2026) Fastboot Toolkit v${{ steps.pkg.outputs.version }}
+          name: Legion Y70 (2026) Fastboot Toolkit
           body: |
             Automated build #${{ github.run_number }} from commit `${{ github.sha }}`.
-            Direct download: i-click lang ang `.apk` file sa **Assets** sa ibaba.
+            Direct download: i-click lang ang `Legion_Y70_Flasher.apk` sa **Assets** sa ibaba.
           files: ${{ steps.pkg.outputs.apk_name }}
           make_latest: true
