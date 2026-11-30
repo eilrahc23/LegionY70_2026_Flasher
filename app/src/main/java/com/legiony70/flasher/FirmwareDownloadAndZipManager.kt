@@ -177,15 +177,41 @@ object FirmwareDownloadAndZipManager {
         }
     }
 
+    private class CountingInputStream(
+        private val delegate: InputStream,
+        private val onBytesRead: (Long) -> Unit
+    ) : InputStream() {
+        private var totalRead = 0L
+        override fun read(): Int {
+            val b = delegate.read()
+            if (b != -1) {
+                totalRead++
+                onBytesRead(totalRead)
+            }
+            return b
+        }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = delegate.read(b, off, len)
+            if (n > 0) {
+                totalRead += n
+                onBytesRead(totalRead)
+            }
+            return n
+        }
+        override fun close() = delegate.close()
+    }
+
     fun extractZipFileFast(
         zipFile: File,
         destDir: File,
+        cancelFlag: AtomicBoolean,
         onProgress: (String, Int) -> Unit
     ): File? {
         if (!destDir.exists()) destDir.mkdirs()
         val canonicalDest = destDir.canonicalPath
         val foundXml = AtomicReference<File?>(null)
         val extractedBytes = AtomicLong(0L)
+        val completedFiles = AtomicInteger(0)
         val lastUiMs = AtomicLong(0L)
 
         ZipFile(zipFile).use { zf ->
@@ -205,6 +231,7 @@ object FirmwareDownloadAndZipManager {
             }
 
             val fileEntries = entries.filter { !it.isDirectory }
+            val totalFiles = maxOf(1, fileEntries.size)
             val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
             val pool = Executors.newFixedThreadPool(workers)
             val futures = mutableListOf<Future<*>>()
@@ -212,51 +239,91 @@ object FirmwareDownloadAndZipManager {
             try {
                 for (entry in fileEntries) {
                     futures.add(pool.submit {
+                        if (cancelFlag.get()) return@submit
                         val outFile = File(destDir, entry.name)
                         val buf = ByteArray(1024 * 1024) // 1MB buffer
                         zf.getInputStream(entry).use { rawIn ->
                             BufferedOutputStream(FileOutputStream(outFile), 1024 * 1024).use { bos ->
                                 while (true) {
+                                    if (cancelFlag.get()) return@submit
                                     val read = rawIn.read(buf)
                                     if (read <= 0) break
                                     bos.write(buf, 0, read)
                                     val done = extractedBytes.addAndGet(read.toLong())
                                     val now = System.currentTimeMillis()
                                     val prev = lastUiMs.get()
-                                    if (now - prev >= 250 && lastUiMs.compareAndSet(prev, now)) {
-                                        val pct = if (totalBytes > 0) ((done * 100) / totalBytes).toInt().coerceIn(1, 99) else 50
+                                    if (now - prev >= 200 && lastUiMs.compareAndSet(prev, now)) {
+                                        val pct = if (totalBytes > 0) {
+                                            ((done * 100) / totalBytes).toInt().coerceIn(1, 99)
+                                        } else {
+                                            ((completedFiles.get() * 100) / totalFiles).coerceIn(1, 99)
+                                        }
                                         onProgress(outFile.name, pct)
                                     }
                                 }
                                 bos.flush()
                             }
                         }
+                        val doneFiles = completedFiles.incrementAndGet()
+                        val pct = if (totalBytes > 0) {
+                            ((extractedBytes.get() * 100) / totalBytes).toInt().coerceIn(1, 99)
+                        } else {
+                            ((doneFiles * 100) / totalFiles).coerceIn(1, 99)
+                        }
+                        onProgress(outFile.name, pct)
                         if (outFile.name.equals("flashfile.xml", ignoreCase = true)) {
                             foundXml.set(outFile)
                         }
                     })
                 }
                 for (f in futures) f.get()
+                if (cancelFlag.get()) {
+                    destDir.deleteRecursively()
+                    return null
+                }
+                onProgress("Finalizing...", 99)
             } finally {
                 pool.shutdownNow()
             }
+        }
+        if (cancelFlag.get()) {
+            destDir.deleteRecursively()
+            return null
         }
         return foundXml.get()
     }
 
     fun extractZipStream(
         inputStream: InputStream,
+        totalZipBytes: Long,
         destDir: File,
-        onEntry: (String, Int) -> Unit
+        cancelFlag: AtomicBoolean,
+        onProgress: (String, Int) -> Unit
     ): File? {
         if (!destDir.exists()) destDir.mkdirs()
         val canonicalDest = destDir.canonicalPath
         var count = 0
         var foundXml: File? = null
+        var currentEntryName = "Archive"
+        var lastUiMs = 0L
 
-        ZipInputStream(BufferedInputStream(inputStream, 1024 * 1024)).use { zis ->
+        val countingIn = CountingInputStream(inputStream) { compressedRead ->
+            val now = System.currentTimeMillis()
+            if (now - lastUiMs >= 200) {
+                lastUiMs = now
+                val pct = if (totalZipBytes > 0) {
+                    ((compressedRead * 100) / totalZipBytes).toInt().coerceIn(1, 99)
+                } else {
+                    (10 + (count * 2)).coerceAtMost(95)
+                }
+                onProgress(currentEntryName, pct)
+            }
+        }
+
+        ZipInputStream(BufferedInputStream(countingIn, 1024 * 1024)).use { zis ->
             val buf = ByteArray(1024 * 1024) // 1MB buffer
             while (true) {
+                if (cancelFlag.get()) break
                 val entry = zis.nextEntry ?: break
                 val outFile = File(destDir, entry.name)
                 if (!outFile.canonicalPath.startsWith(canonicalDest)) {
@@ -265,9 +332,11 @@ object FirmwareDownloadAndZipManager {
                 if (entry.isDirectory) {
                     outFile.mkdirs()
                 } else {
+                    currentEntryName = outFile.name
                     outFile.parentFile?.mkdirs()
                     BufferedOutputStream(FileOutputStream(outFile), 1024 * 1024).use { bos ->
                         while (true) {
+                            if (cancelFlag.get()) break
                             val read = zis.read(buf)
                             if (read <= 0) break
                             bos.write(buf, 0, read)
@@ -275,7 +344,6 @@ object FirmwareDownloadAndZipManager {
                         bos.flush()
                     }
                     count++
-                    onEntry(outFile.name, count)
                     if (outFile.name.equals("flashfile.xml", ignoreCase = true)) {
                         foundXml = outFile
                     }
@@ -283,6 +351,11 @@ object FirmwareDownloadAndZipManager {
                 zis.closeEntry()
             }
         }
+        if (cancelFlag.get()) {
+            destDir.deleteRecursively()
+            return null
+        }
+        onProgress("Finalizing...", 99)
         return foundXml
     }
 }

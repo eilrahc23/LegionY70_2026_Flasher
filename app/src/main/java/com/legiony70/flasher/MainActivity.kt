@@ -26,6 +26,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +41,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvXmlInfo: TextView
     private lateinit var tvProgress: TextView
     private lateinit var tvConsole: TextView
+    private lateinit var consoleScrollView: ScrollView
     private lateinit var progressBar: ProgressBar
     private lateinit var spCarrier: Spinner
     private lateinit var spFlashMode: Spinner
@@ -126,13 +131,12 @@ class MainActivity : AppCompatActivity() {
         tvXmlInfo = findViewById(R.id.tvXmlInfo)
         tvProgress = findViewById(R.id.tvProgress)
         tvConsole = findViewById(R.id.tvConsole)
+        consoleScrollView = findViewById(R.id.consoleScrollView)
         progressBar = findViewById(R.id.progressBar)
         spCarrier = findViewById(R.id.spCarrier)
         spFlashMode = findViewById(R.id.spFlashMode)
         btnStartFlash = findViewById(R.id.btnStartFlash)
         btnCancelTask = findViewById(R.id.btnCancelTask)
-
-        tvConsole.movementMethod = ScrollingMovementMethod()
 
         val carriers = listOf(
             "Do Not Change (Default)",
@@ -179,15 +183,17 @@ class MainActivity : AppCompatActivity() {
         }
         btnCancelTask.setOnClickListener {
             cancelDownloadFlag.set(true)
-            appendLog("[CANCEL] Cancelling active download...")
+            appendLog("[CANCEL] Cancelling active task...")
         }
+        findViewById<Button>(R.id.btnOpenToolkitFolder).setOnClickListener { openToolkitFolder() }
+        findViewById<Button>(R.id.btnCheckUpdates).setOnClickListener { checkForAppUpdates() }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.9.1 Ready.")
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit Ready.")
         appendLog("Storage: /Download/LegionY70_Toolkit/ (FIRMWARE & Logs)")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")
@@ -236,7 +242,17 @@ class MainActivity : AppCompatActivity() {
     private fun appendLog(msg: String) {
         val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         val line = "[$ts] $msg"
-        runOnUiThread { tvConsole.append("$line\n") }
+        runOnUiThread {
+            val child = consoleScrollView.getChildAt(0)
+            val wasAtBottom = child == null ||
+                (child.bottom - (consoleScrollView.height + consoleScrollView.scrollY)) <= 80
+            tvConsole.append("$line\n")
+            if (wasAtBottom) {
+                consoleScrollView.post {
+                    consoleScrollView.fullScroll(android.view.View.FOCUS_DOWN)
+                }
+            }
+        }
         activeLogFile?.let { f ->
             try { f.appendText("$line\n") } catch (_: Exception) {}
         }
@@ -381,18 +397,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun extractLocalZipFile(zipFile: File) {
         val outDir = File(zipFile.parentFile, zipFile.nameWithoutExtension)
+        cancelDownloadFlag.set(false)
+        btnCancelTask.isEnabled = true
         setKeepAwake(true, "Extracting Firmware .ZIP")
         uiScope.launch {
             appendLog("Extracting ${zipFile.name} to ${outDir.name}...")
-            setProgressUi(15, "Extracting .ZIP...")
+            setProgressUi(1, "Extracting .ZIP...")
             val xmlFile = try {
                 withContext(Dispatchers.IO) {
-                    FirmwareDownloadAndZipManager.extractZipFileFast(zipFile, outDir) { name, pct ->
+                    FirmwareDownloadAndZipManager.extractZipFileFast(zipFile, outDir, cancelDownloadFlag) { name, pct ->
                         setProgressUi(pct, "Fast Extracting: $name")
                     }
                 }
             } finally {
+                btnCancelTask.isEnabled = false
                 setKeepAwake(false)
+            }
+            if (cancelDownloadFlag.get()) {
+                setProgressUi(0, "Extraction Cancelled")
+                appendLog("[CANCEL] ZIP extraction cancelled. Partial files removed.")
+                return@launch
             }
             setProgressUi(100, "Extraction Complete!")
             if (xmlFile != null && xmlFile.exists()) {
@@ -414,20 +438,29 @@ class MainActivity : AppCompatActivity() {
     private fun extractPickedZip(uri: Uri) {
         val fwDir = FirmwareDownloadAndZipManager.getFirmwareDir(this)
         val outDir = File(fwDir, "Extracted_${System.currentTimeMillis()}")
+        cancelDownloadFlag.set(false)
+        btnCancelTask.isEnabled = true
         setKeepAwake(true, "Extracting Firmware .ZIP")
         uiScope.launch {
             appendLog("Extracting selected .ZIP archive...")
-            setProgressUi(15, "Extracting .ZIP...")
+            setProgressUi(1, "Extracting .ZIP...")
             val xmlFile = try {
                 withContext(Dispatchers.IO) {
+                    val zipSize = DocumentFile.fromSingleUri(this@MainActivity, uri)?.length() ?: -1L
                     contentResolver.openInputStream(uri)?.use { stream ->
-                        FirmwareDownloadAndZipManager.extractZipStream(stream, outDir) { name, cnt ->
-                            setProgressUi((15 + (cnt % 80)).coerceAtMost(95), "Extracting ($cnt): $name")
+                        FirmwareDownloadAndZipManager.extractZipStream(stream, zipSize, outDir, cancelDownloadFlag) { name, pct ->
+                            setProgressUi(pct, "Extracting: $name")
                         }
                     }
                 }
             } finally {
+                btnCancelTask.isEnabled = false
                 setKeepAwake(false)
+            }
+            if (cancelDownloadFlag.get()) {
+                setProgressUi(0, "Extraction Cancelled")
+                appendLog("[CANCEL] ZIP extraction cancelled. Partial files removed.")
+                return@launch
             }
             setProgressUi(100, "Extraction Complete!")
             if (xmlFile != null && xmlFile.exists()) {
@@ -616,6 +649,119 @@ class MainActivity : AppCompatActivity() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("UnlockData", clean))
             appendLog("[OKAY] Clean Unlock Data copied to clipboard: $clean")
+        }
+    }
+
+    private fun isNewerVersion(latest: String, current: String): Boolean {
+        val lParts = latest.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+        val cParts = current.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(lParts.size, cParts.size)
+        for (i in 0 until maxLen) {
+            val l = if (i < lParts.size) lParts[i] else 0
+            val c = if (i < cParts.size) cParts[i] else 0
+            if (l > c) return true
+            if (l < c) return false
+        }
+        return false
+    }
+
+    private fun checkForAppUpdates() {
+        val currentVer = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "2.9.2"
+        } catch (_: Exception) { "2.9.2" }
+
+        uiScope.launch {
+            appendLog("[UPDATE] Checking GitHub Releases (current: v$currentVer)...")
+            setProgressUi(20, "Checking GitHub Releases...")
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val apiUrl = "https://api.github.com/repos/eilrahc23/LegionY70_2026_Flasher/releases/latest"
+                    val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 10000
+                        readTimeout = 10000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "LegionY70Flasher-Android")
+                    }
+                    if (conn.responseCode !in 200..299) {
+                        return@withContext Pair<String, JSONObject?>("HTTP ${conn.responseCode} (Siguraduhing may published Release at naka-Public ang repo)", null)
+                    }
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    Pair("OK", JSONObject(body))
+                } catch (e: Exception) {
+                    Pair("Error: ${e.message}", null)
+                }
+            }
+            setProgressUi(0, "Status: Idle")
+
+            val json = result.second
+            if (json == null) {
+                appendLog("[UPDATE] Failed: ${result.first}")
+                return@launch
+            }
+
+            val latestTag = json.optString("tag_name", "").trim()
+            val htmlUrl = json.optString("html_url", "https://github.com/eilrahc23/LegionY70_2026_Flasher/releases")
+            val notes = json.optString("body", "").trim().take(400)
+            var apkUrl = htmlUrl
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(i)
+                    val name = asset.optString("name", "")
+                    if (name.endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = asset.optString("browser_download_url", htmlUrl)
+                        break
+                    }
+                }
+            }
+
+            if (latestTag.isNotBlank() && isNewerVersion(latestTag, currentVer)) {
+                appendLog("[UPDATE] New version available: $latestTag (installed: v$currentVer)")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Update Available: $latestTag")
+                    .setMessage("May bagong version na available!\n\nInstalled: v$currentVer\nLatest: $latestTag\n\n$notes")
+                    .setPositiveButton("Download APK") { _, _ ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
+                    }
+                    .setNeutralButton("View Release") { _, _ ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                    }
+                    .setNegativeButton("Later", null)
+                    .show()
+            } else {
+                appendLog("[UPDATE] Up to date! Installed: v$currentVer | Latest Release: $latestTag")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("App is Up to Date")
+                    .setMessage("Nasa pinakabagong version ka na (v$currentVer).")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun openToolkitFolder() {
+        ensurePublicDownloadAccess {
+            val dir = FirmwareDownloadAndZipManager.getToolkitRootDir()
+            try {
+                val docUri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FLegionY70_Toolkit")
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(docUri, "vnd.android.document/directory")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                appendLog("[FOLDER] Opening ${dir.absolutePath}")
+            } catch (_: Exception) {
+                try {
+                    val fallback = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(fallback)
+                    appendLog("[FOLDER] Opened Downloads folder (go to LegionY70_Toolkit).")
+                } catch (e: Exception) {
+                    appendLog("[ERROR] Cannot open file manager: ${e.message}")
+                }
+            }
         }
     }
 
