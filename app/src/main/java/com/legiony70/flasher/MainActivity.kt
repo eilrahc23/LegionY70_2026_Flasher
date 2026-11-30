@@ -187,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.8 Ready.")
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.9.1 Ready.")
         appendLog("Storage: /Download/LegionY70_Toolkit/ (FIRMWARE & Logs)")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")

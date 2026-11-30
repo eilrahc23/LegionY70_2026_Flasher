@@ -11,8 +11,8 @@ android {
         applicationId = "com.legiony70.flasher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.8.0"
+        versionCode = 10
+        versionName = "2.9.1"
     }
 
     buildTypes {
