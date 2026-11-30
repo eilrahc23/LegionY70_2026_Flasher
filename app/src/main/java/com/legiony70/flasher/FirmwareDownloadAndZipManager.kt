@@ -41,12 +41,14 @@ object FirmwareDownloadAndZipManager {
         }
     }
 
-    fun getFirmwareDir(context: Context): File {
-        val baseDir = if (hasPublicStorageAccess()) {
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LegionY70_FIRMWARE")
-        } else {
-            File(context.getExternalFilesDir(null), "FIRMWARE")
-        }
+    fun getToolkitRootDir(): File {
+        val root = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LegionY70_Toolkit")
+        if (!root.exists()) root.mkdirs()
+        return root
+    }
+
+    fun getFirmwareDir(@Suppress("UNUSED_PARAMETER") context: Context): File {
+        val baseDir = File(getToolkitRootDir(), "FIRMWARE")
         if (!baseDir.exists()) baseDir.mkdirs()
         return baseDir
     }

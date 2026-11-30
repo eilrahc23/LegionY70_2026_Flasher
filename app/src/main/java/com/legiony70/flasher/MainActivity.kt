@@ -187,8 +187,12 @@ class MainActivity : AppCompatActivity() {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.5 Ready.")
-        appendLog("Features: Direct lolinet Downloader, Built-in .ZIP Extractor, MD5 Check & ARB Relock Guard.")
+        appendLog("Legion Y70 (2026) Android Fastboot Toolkit v2.7 Ready.")
+        appendLog("Storage: /Download/LegionY70_Toolkit/ (FIRMWARE & Logs)")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")
+            ensurePublicDownloadAccess {}
+        }
     }
 
     override fun onDestroy() {
@@ -264,7 +268,7 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("Allow Access to Download Folder")
                 .setMessage(
-                    "Para diretsong ma-save ang firmware sa public Download/LegionY70_FIRMWARE folder (hindi sa Android/data), i-ON ang 'Allow access to manage all files' para sa Legion Y70 Flasher."
+                    "Lahat ng Firmware, Extracted ROMs, Flash Logs, at ARB History ay naka-save sa public Download/LegionY70_Toolkit/ folder (hindi sa Android/data).\n\nI-ON ang 'Allow access to manage all files' para sa Legion Y70 Flasher."
                 )
                 .setPositiveButton("Open Settings") { _, _ ->
                     try {
@@ -276,7 +280,7 @@ class MainActivity : AppCompatActivity() {
                         startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                     }
                 }
-                .setNegativeButton("Use App Folder") { _, _ -> onReady() }
+                .setNegativeButton("Cancel", null)
                 .show()
             return
         }
@@ -816,7 +820,7 @@ class MainActivity : AppCompatActivity() {
                 val actionType = ArbAndLogManager.getTransitionType(fromMeta, toMeta)
 
                 activeLogFile = ArbAndLogManager.createFlashLogFile(this@MainActivity, actionType, fromMeta.tag, toMeta.tag)
-                appendLog("Flash Log Created: ${activeLogFile?.name}")
+                appendLog("Flash Log Created: ${activeLogFile?.absolutePath}")
 
                 val preArb = ArbAndLogManager.getBuildArbInfo(devFp)
                 if (preArb.index >= 0) {

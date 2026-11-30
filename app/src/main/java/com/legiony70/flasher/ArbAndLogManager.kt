@@ -1,6 +1,7 @@
 package com.legiony70.flasher
 
 import android.content.Context
+import android.os.Environment
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
@@ -47,8 +48,8 @@ data class DeviceArbRecord(
 
 object ArbAndLogManager {
 
-    private fun getLogsDir(context: Context): File {
-        val dir = File(context.getExternalFilesDir(null), "Logs")
+    fun getLogsDir(@Suppress("UNUSED_PARAMETER") context: Context): File {
+        val dir = File(FirmwareDownloadAndZipManager.getToolkitRootDir(), "Logs")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
