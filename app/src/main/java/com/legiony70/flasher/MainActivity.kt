@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.PendingIntent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import android.content.BroadcastReceiver
@@ -652,6 +653,74 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startInAppApkUpdate(apkUrl: String, tagName: String) {
+        ensurePublicDownloadAccess {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                AlertDialog.Builder(this)
+                    .setTitle("Allow Unknown App Installs")
+                    .setMessage("I-ON muna ang 'Allow from this source' para sa Legion Y70 Flasher upang ma-install ang update nang direkta sa loob ng app.")
+                    .setPositiveButton("Open Settings") { _, _ ->
+                        try {
+                            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                                data = Uri.parse("package:$packageName")
+                            }
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                return@ensurePublicDownloadAccess
+            }
+
+            val fwDir = FirmwareDownloadAndZipManager.getFirmwareDir(this)
+            val destApk = File(fwDir, "Legion_Y70_Flasher_Update.apk")
+            cancelDownloadFlag.set(false)
+            btnCancelTask.isEnabled = true
+            appendLog("[UPDATE] Downloading APK in-app ($tagName)...")
+            setKeepAwake(true, "Downloading App Update")
+
+            uiScope.launch {
+                val ok = try {
+                    withContext(Dispatchers.IO) {
+                        FirmwareDownloadAndZipManager.downloadFile(apkUrl, destApk, cancelDownloadFlag) { done, total, pct ->
+                            val mbDone = String.format(Locale.US, "%.1f", done / 1048576.0)
+                            val mbTot = if (total > 0) String.format(Locale.US, "%.1f", total / 1048576.0) else "?"
+                            setProgressUi(pct, "Updating App: $mbDone / $mbTot MB")
+                        }
+                    }
+                } finally {
+                    btnCancelTask.isEnabled = false
+                    setKeepAwake(false)
+                }
+
+                if (ok && destApk.exists()) {
+                    setProgressUi(100, "Update Ready to Install!")
+                    appendLog("[UPDATE] Downloaded to ${destApk.absolutePath}. Launching installer...")
+                    installApkDirectly(destApk)
+                } else {
+                    setProgressUi(0, "Update Cancelled / Failed")
+                    appendLog("[UPDATE] Auto-update cancelled or download failed.")
+                }
+            }
+        }
+    }
+
+    private fun installApkDirectly(apkFile: File) {
+        try {
+            val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+        } catch (e: Exception) {
+            appendLog("[ERROR] Failed to launch APK installer: ${e.message}")
+        }
+    }
+
     private fun isNewerVersion(latest: String, current: String): Boolean {
         val lParts = latest.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
         val cParts = current.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
@@ -721,11 +790,8 @@ class MainActivity : AppCompatActivity() {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Update Available: $latestTag")
                     .setMessage("May bagong version na available!\n\nInstalled: v$currentVer\nLatest: $latestTag\n\n$notes")
-                    .setPositiveButton("Download APK") { _, _ ->
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
-                    }
-                    .setNeutralButton("View Release") { _, _ ->
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                    .setPositiveButton("Auto-Update Now") { _, _ ->
+                        startInAppApkUpdate(apkUrl, latestTag)
                     }
                     .setNegativeButton("Later", null)
                     .show()
