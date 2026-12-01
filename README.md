@@ -49,3 +49,9 @@ Native Android (Kotlin) USB-Host Fastboot Flasher para sa **Lenovo Legion Y70 (2
 ## Disclaimer
 
 Flashing firmware and unlocking/relocking bootloaders carry inherent risks. Always verify your device's Anti-Rollback (ARB) status before locking the bootloader. Use at your own risk.
+
+## App Preview
+
+<p align="center">
+  <img src="docs/app-screenshot.png" alt="Legion Y70 (2026) Fastboot Toolkit UI" width="360" />
+</p>
