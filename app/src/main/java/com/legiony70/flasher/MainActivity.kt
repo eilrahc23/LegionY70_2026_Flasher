@@ -466,27 +466,49 @@ class MainActivity : AppCompatActivity() {
 
             selectedRootImageFile = savedFile
             selectedRootStockUri = Uri.fromFile(savedFile)
-            appendLog("[ROOT] Standalone flash: ${savedFile.name} (${savedFile.length()} bytes) -> init_boot")
-            setProgressUi(10, "Flashing saved init_boot...")
+            appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
+            setProgressUi(10, "Flashing patched_init_boot.img...")
 
-            val resp = withContext(Dispatchers.IO) {
-                savedFile.inputStream().use { stream ->
-                    fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
-                        if (total > 0L) {
-                            val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
-                            runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
+            suspend fun flashToPart(partName: String): Boolean {
+                appendLog("[ROOT] Writing ${savedFile.name} -> $partName ...")
+                return withContext(Dispatchers.IO) {
+                    savedFile.inputStream().use { stream ->
+                        val r = fastboot.flashStream(partName, stream, savedFile.length()) { sent, total ->
+                            if (total > 0L) {
+                                val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
+                                runOnUiThread { setProgressUi(pct, "Flashing $partName ($pct%)") }
+                            }
                         }
+                        runOnUiThread {
+                            appendLog("[ROOT] $partName -> success=${r.success}, msg=${r.message}")
+                        }
+                        r.success
                     }
                 }
             }
 
-            if (resp.success) {
-                appendLog("[ROOT] init_boot flashed successfully. Rebooting device...")
+            var ok = flashToPart("init_boot")
+            if (!ok) {
+                appendLog("[ROOT] Trying slot A (init_boot_a)...")
+                ok = flashToPart("init_boot_a")
+            }
+            if (!ok) {
+                appendLog("[ROOT] Trying slot B (init_boot_b)...")
+                ok = flashToPart("init_boot_b")
+            }
+            if (!ok) {
+                appendLog("[ROOT] Rebooting to fastbootd to retry init_boot_a...")
+                withContext(Dispatchers.IO) { fastboot.sendCommand("reboot fastboot", 15000) }
+                ok = flashToPart("init_boot_a")
+            }
+
+            if (ok) {
+                appendLog("[ROOT] Patched init_boot flashed. Rebooting device...")
                 withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
                 setProgressUi(100, "init_boot flash complete")
                 appendLog("[ROOT] Standalone init_boot flash complete.")
             } else {
-                appendLog("[ROOT] Failed to flash ${savedFile.name} to init_boot.")
+                appendLog("[ROOT] Failed to flash ${savedFile.name} across init_boot / init_boot_a / init_boot_b.")
                 setProgressUi(0, "init_boot flash failed")
             }
         }
