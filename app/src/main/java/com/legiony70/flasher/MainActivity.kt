@@ -207,7 +207,37 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    btnPickRootImg.setOnClickListener { pickRootImageLauncher.launch(arrayOf("*/*")) }
+    btnPickRootImg.setOnClickListener {
+            val scanDirs = listOfNotNull(
+                localFirmwareDir,
+                FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity),
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            ).distinct()
+            val foundImgs = scanDirs.flatMap { dir ->
+                dir.walkTopDown().maxDepth(3).filter { it.isFile && it.extension.equals("img", ignoreCase = true) }.toList()
+            }.distinctBy { it.absolutePath }.sortedWith(
+                compareBy<File>({ !(it.name.contains("init_boot", true) || it.name.contains("boot", true)) }, { it.name })
+            )
+            if (foundImgs.isNotEmpty()) {
+                val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Select Stock / Patched Image")
+                    .setItems(labels) { _, which ->
+                        if (which == foundImgs.size) {
+                            pickRootImageLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+                        } else {
+                            val chosen = foundImgs[which]
+                            selectedRootStockUri = Uri.fromFile(chosen)
+                            selectedRootImageFile = chosen
+                            tvRootImgPath.text = "Selected: ${chosen.name}"
+                            appendLog("[ROOT] Selected image: ${chosen.absolutePath}")
+                        }
+                    }
+                    .show()
+            } else {
+                pickRootImageLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+            }
+        }
 
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
