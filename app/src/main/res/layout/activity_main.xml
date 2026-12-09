@@ -175,13 +175,13 @@
                     android:background="#2A2D38"
                     android:layout_marginBottom="8dp" />
                 <CheckBox android:id="@+id/cbSkipMd5" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Skip MD5 Check (Opt-in / Repeat Flash)" android:textColor="#E2E8F0" android:buttonTint="#38BDF8" android:textSize="12sp" android:layout_marginBottom="6dp" />
-                <CheckBox android:id="@+id/cbRootAfterFlash" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Post-Flash Root (init_boot Only)" android:textColor="#E2E8F0" android:buttonTint="#34D399" android:textSize="12sp" android:layout_marginBottom="4dp" />
+                
                 <LinearLayout android:id="@+id/layoutRootOptions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginBottom="8dp">
                     <Spinner android:id="@+id/spRootPartition" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:background="#2A2D38" android:layout_marginEnd="6dp" />
-                    <Button android:id="@+id/btnPickRootImg" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Select init_boot" android:textAllCaps="false" android:textSize="11sp" android:backgroundTint="#334155" android:textColor="#FFFFFF" android:layout_marginEnd="4dp" />
-                    <Button android:id="@+id/btnPatchInitBoot" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Patch init_boot" android:textAllCaps="false" android:textSize="11sp" android:backgroundTint="#0D9488" android:textColor="#FFFFFF" />
+                    
+                    
                 </LinearLayout>
-                <TextView android:id="@+id/tvRootImgPath" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="init_boot: None selected (auto-detects init_boot.img from firmware)" android:textColor="#94A3B8" android:textSize="11sp" android:visibility="gone" android:layout_marginBottom="8dp" />
+                
 
                 <Button
                     android:id="@+id/btnStartFlash"
