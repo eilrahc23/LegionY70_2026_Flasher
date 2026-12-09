@@ -493,22 +493,47 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            var currentSlot = ""
+            withContext(Dispatchers.IO) {
+                val slotResp = fastboot.sendCommand("getvar:current-slot", 5000)
+                val userspaceResp = fastboot.sendCommand("getvar:is-userspace", 5000)
+                currentSlot = slotResp.payload.trim().lowercase()
+                runOnUiThread {
+                    appendLog("[ROOT] current-slot -> $slotResp | is-userspace -> $userspaceResp")
+                }
+            }
+
+            val primarySlotPart = when (currentSlot) {
+                "b" -> "init_boot_b"
+                "a" -> "init_boot_a"
+                else -> "init_boot_a"
+            }
+
             var ok = flashToPart("init_boot")
             if (!ok) {
-                appendLog("[ROOT] Trying slot A (init_boot_a)...")
-                ok = flashToPart("init_boot_a")
+                ok = flashToPart(primarySlotPart)
             }
             if (!ok) {
-                appendLog("[ROOT] Trying slot B (init_boot_b)...")
-                ok = flashToPart("init_boot_b")
+                val altSlotPart = if (primarySlotPart == "init_boot_a") "init_boot_b" else "init_boot_a"
+                ok = flashToPart(altSlotPart)
             }
             if (!ok) {
-                appendLog("[ROOT] Rebooting to fastbootd (waiting 4s for USB re-enumeration)...")
+                appendLog("[ROOT] Rebooting to fastbootd & resetting USB connection (waiting 4.5s)...")
                 withContext(Dispatchers.IO) {
                     fastboot.sendCommand("reboot fastboot", 15000)
-                    kotlinx.coroutines.delay(4000L)
+                    fastboot.close()
+                    kotlinx.coroutines.delay(4500L)
                 }
-                ok = flashToPart("init_boot_a")
+                val devNow = usbManager.deviceList.values.firstOrNull()
+                if (devNow != null) {
+                    appendLog("[ROOT] Re-attaching USB device: ${devNow.deviceName}")
+                    connectDevice(devNow)
+                    withContext(Dispatchers.IO) { kotlinx.coroutines.delay(800L) }
+                } else {
+                    appendLog("[ROOT] Warning: No USB device found in deviceList after fastbootd reboot.")
+                }
+
+                ok = flashToPart(primarySlotPart)
                 if (!ok) {
                     ok = flashToPart("init_boot")
                 }
