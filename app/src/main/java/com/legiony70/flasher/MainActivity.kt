@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spRootPartition: Spinner
     private lateinit var btnPickRootImg: Button
     private lateinit var btnPatchInitBoot: Button
+    private lateinit var btnFlashInitBoot: Button
     private lateinit var tvRootImgPath: TextView
     private var selectedRootImageFile: File? = null
     private var selectedRootStockUri: Uri? = null
@@ -190,49 +191,49 @@ class MainActivity : AppCompatActivity() {
         spCarrier.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, carriers)
 
         cbSkipMd5 = findViewById(R.id.cbSkipMd5)
-    cbRootAfterFlash = findViewById(R.id.cbRootAfterFlash)
-    layoutRootOptions = findViewById(R.id.layoutRootOptions)
-    spRootPartition = findViewById(R.id.spRootPartition)
-    btnPickRootImg = findViewById(R.id.btnPickRootImg)
-    btnPatchInitBoot = findViewById(R.id.btnPatchInitBoot)
-    tvRootImgPath = findViewById(R.id.tvRootImgPath)
+        cbRootAfterFlash = findViewById(R.id.cbRootAfterFlash)
+        layoutRootOptions = findViewById(R.id.layoutRootOptions)
+        spRootPartition = findViewById(R.id.spRootPartition)
+        btnPickRootImg = findViewById(R.id.btnPickRootImg)
+        btnPatchInitBoot = findViewById(R.id.btnPatchInitBoot)
+        btnFlashInitBoot = findViewById(R.id.btnFlashInitBoot)
+        tvRootImgPath = findViewById(R.id.tvRootImgPath)
 
-    spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
-    spFlashMode.setSelection(0)
-    spFlashMode.isEnabled = false
+        spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
+        spFlashMode.setSelection(0)
+        spFlashMode.isEnabled = false
 
-    spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Android 13+/17 Only)"))
-    spRootPartition.isEnabled = false
-    spRootPartition.setSelection(0)
+        spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Android 13+/17 Only)"))
+        spRootPartition.isEnabled = false
+        spRootPartition.setSelection(0)
 
-    cbSkipMd5.setOnCheckedChangeListener { _, checked ->
-        if (checked) {
-            appendLog("[MD5] Skip MD5 Check enabled for this session (opt-in).")
-        } else {
-            appendLog("[MD5] MD5 checksum verification enabled.")
+        cbSkipMd5.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                appendLog("[MD5] Skip MD5 Check enabled for this session (opt-in).")
+            } else {
+                appendLog("[MD5] MD5 checksum verification enabled.")
+            }
         }
-    }
 
-    cbRootAfterFlash.setOnCheckedChangeListener { _, checked ->
-        layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE
-        tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE
-        appendLog(
-            if (checked) "[ROOT] Post-flash root enabled (init_boot only). Select or auto-detect init_boot.img, then Patch or Start Flash."
-            else "[ROOT] Post-flash root disabled."
-        )
-    }
+        cbRootAfterFlash.setOnCheckedChangeListener { _, checked ->
+            layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE
+            tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE
+            appendLog(
+                if (checked) "[ROOT] Post-flash root enabled (init_boot only). Select or auto-detect init_boot.img, then Patch or Start Flash."
+                else "[ROOT] Post-flash root disabled."
+            )
+        }
 
+        btnFlashInitBoot.setOnClickListener {
+            flashSavedInitBootOnly()
+        }
 
-    findViewById<android.view.View>(R.id.btnFlashInitBoot)?.setOnClickListener {
-        flashSavedInitBootOnly()
-    }
+        btnPatchInitBoot.setOnLongClickListener {
+            flashSavedInitBootOnly()
+            true
+        }
 
-    btnPatchInitBoot.setOnLongClickListener {
-        flashSavedInitBootOnly()
-        true
-    }
-
-    btnPatchInitBoot.setOnClickListener {
+        btnPatchInitBoot.setOnClickListener {
         uiScope.launch {
             btnPatchInitBoot.isEnabled = false
             try {
