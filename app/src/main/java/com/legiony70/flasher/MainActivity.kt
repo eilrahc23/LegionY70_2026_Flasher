@@ -1094,6 +1094,7 @@ class MainActivity : AppCompatActivity() {
                 val preArb = ArbAndLogManager.getBuildArbInfo(devFp)
                 if (preArb.index >= 0) { ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp) }
                 val flashSteps = xml.steps.filter { step -> step.operation == "flash" && useFullStock }.toMutableList()
+                val flashSequence = xml.steps.toMutableList()
                 if (rootEnabled) {
                     val partName = rootTarget.baseName
                     val patchTarget = if (rootTarget == RootTargetPartition.BOOT) {
@@ -1173,7 +1174,6 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // Flashing Loop
-                val flashSequence = xml.steps.toMutableList()
                 if (rootEnabled && selectedRootImageFile != null && selectedRootImageFile!!.exists()) {
                     val partName = rootTarget.baseName
                     val rootImgFile = selectedRootImageFile!!
