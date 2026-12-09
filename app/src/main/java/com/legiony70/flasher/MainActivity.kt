@@ -283,10 +283,12 @@ class MainActivity : AppCompatActivity() {
                                 appendLog("[ROOT] Flashing ${activePatched.name} directly to init_boot...")
                                 val ok = withContext(Dispatchers.IO) {
                                     activePatched.inputStream().use { stream ->
-                                        val r = fastboot.flashStream("init_boot", stream, activePatched.length()) { msg ->
-                                            runOnUiThread { appendLog(msg) }
+                                        fastboot.flashStream("init_boot", stream, activePatched.length()) { sent, total ->
+                                            if (total > 0L) {
+                                                val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
+                                                runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
+                                            }
                                         }
-                                        r.success
                                     }
                                 }
                                 if (ok) {
