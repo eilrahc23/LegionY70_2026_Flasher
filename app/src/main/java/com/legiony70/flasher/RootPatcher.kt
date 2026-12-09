@@ -88,6 +88,7 @@ object RootPatcher {
                         val rawSh = f.readText(Charsets.UTF_8)
                         val fixedSh = rawSh.replace(Regex("[0-9]*>?/proc/self/fd/[A-Za-z0-9_/-]*"), "/dev/null")
                             .replace("/proc/self/fd/", "/dev/null")
+                            .replace("./magiskboot", "\"${magiskBoot.absolutePath}\"")
                         f.writeText(fixedSh, Charsets.UTF_8)
                     } catch (_: Exception) {}
                 }
