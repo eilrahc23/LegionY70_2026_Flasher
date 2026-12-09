@@ -223,12 +223,12 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    val btnFlashInitBoot = findViewById<android.view.View>(R.id.btnFlashInitBoot).apply {
-        setOnClickListener { flashSavedInitBootOnly() }
+    btnPatchInitBoot.setOnClickListener {
+        findViewById<android.view.View>(R.id.btnFlashInitBoot)?.setOnClickListener {
+        flashSavedInitBootOnly()
     }
 
-    btnPatchInitBoot.setOnClickListener {
-        btnPatchInitBoot.setOnLongClickListener {
+    btnPatchInitBoot.setOnLongClickListener {
             flashSavedInitBootOnly()
             true
         }
