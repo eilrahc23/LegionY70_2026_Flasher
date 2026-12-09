@@ -39,6 +39,23 @@ jobs:
           echo "KEY_ALIAS=${{ secrets.RELEASE_KEY_ALIAS }}" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=${{ secrets.RELEASE_KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
+      - name: Extract Magisk ARM64 payload into assets/root
+        run: |
+          mkdir -p /tmp/magisk_work app/src/main/assets/root
+          APK_URL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import sys, json; d=json.load(sys.stdin); assets=[a.get('browser_download_url','') for a in d.get('assets',[]) if a.get('name','').endswith('.apk')]; print(assets[0] if assets else '')")
+          if [ -z "$APK_URL" ]; then
+            echo "Error: Could not resolve latest Magisk APK release URL."
+            exit 1
+          fi
+          curl -fsSL "$APK_URL" -o /tmp/magisk_work/magisk.apk
+          unzip -qo /tmp/magisk_work/magisk.apk -d /tmp/magisk_work/extracted
+          [ -f /tmp/magisk_work/extracted/lib/arm64-v8a/libmagiskinit.so ] && cp /tmp/magisk_work/extracted/lib/arm64-v8a/libmagiskinit.so app/src/main/assets/root/magiskinit
+          [ -f /tmp/magisk_work/extracted/lib/arm64-v8a/libmagisk.so ] && cp /tmp/magisk_work/extracted/lib/arm64-v8a/libmagisk.so app/src/main/assets/root/magisk
+          [ -f /tmp/magisk_work/extracted/lib/arm64-v8a/libinit-ld.so ] && cp /tmp/magisk_work/extracted/lib/arm64-v8a/libinit-ld.so app/src/main/assets/root/init-ld
+          [ -f /tmp/magisk_work/extracted/assets/stub.apk ] && cp /tmp/magisk_work/extracted/assets/stub.apk app/src/main/assets/root/stub.apk
+          chmod 0755 app/src/main/assets/root/magiskinit app/src/main/assets/root/magisk app/src/main/assets/root/init-ld 2>/dev/null || true
+          ls -lh app/src/main/assets/root/
+
       - name: Build Release APK
         run: |
           if [ -f ./gradlew ]; then

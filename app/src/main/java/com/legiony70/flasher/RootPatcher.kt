@@ -62,41 +62,45 @@ object RootPatcher {
 
         copyRootAssetsIfPresent(context, workDir, ::emit)
 
-        val envExtra = buildMap {
-            put("KEEPVERITY", if (keepVerity) "true" else "false")
-            put("KEEPFORCEENCRYPT", if (keepForceEncrypt) "true" else "false")
-            put("PATCHVBMETAFLAG", "false")
-            val stubApk = File(workDir, "stub.apk")
-            if (stubApk.exists()) put("STUBAPK", stubApk.absolutePath)
-        }
-
-        val unpackRes = runCmd(
-            cmd = listOf(magiskBoot.absolutePath, "unpack", stockImg.absolutePath),
-            workDir = workDir,
-            envExtra = envExtra,
-            onLine = ::emit
-        )
-        if (unpackRes != 0) {
-            emit("Error: magiskboot unpack failed with exit code $unpackRes")
+        val stagedMagiskBoot = File(workDir, "magiskboot")
+        try {
+            magiskBoot.inputStream().use { inp -> stagedMagiskBoot.outputStream().use { out -> inp.copyTo(out) } }
+            stagedMagiskBoot.setExecutable(true, false)
+        } catch (e: Exception) {
+            emit("Error staging magiskboot: ${e.message}")
             return PatchResult(false, null, log.toString())
         }
 
-        val ramdiskCpio = File(workDir, "ramdisk.cpio")
-        if (ramdiskCpio.exists()) {
-            val patchArgs = mutableListOf(magiskBoot.absolutePath, "cpio", ramdiskCpio.name)
-            val initLd = File(workDir, "init-ld")
-            if (initLd.exists()) {
-                patchArgs.add("add 0750 init init-ld")
+        val bootPatchSh = File(workDir, "boot_patch.sh")
+        val initBin = File(workDir, "magiskinit")
+        if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
+            val scriptEnv = buildMap {
+                put("BOOTMODE", "false")
+                put("KEEPVERITY", if (keepVerity) "true" else "false")
+                put("KEEPFORCEENCRYPT", if (keepForceEncrypt) "true" else "false")
+                put("PATCHVBMETAFLAG", "false")
+                put("PATH", "/system/bin:/sbin:${workDir.absolutePath}")
+                val stubApk = File(workDir, "stub.apk")
+                if (stubApk.exists()) put("STUBAPK", stubApk.absolutePath)
             }
-            val cpioRes = runCmd(
-                cmd = patchArgs,
+            val scriptStock = File(workDir, "stock_boot.img")
+            stockImg.copyTo(scriptStock, overwrite = true)
+            val shRes = runCmd(
+                cmd = listOf("/system/bin/sh", bootPatchSh.absolutePath, scriptStock.name),
                 workDir = workDir,
-                envExtra = envExtra,
+                envExtra = scriptEnv,
                 onLine = ::emit
             )
-            if (cpioRes != 0) {
-                emit("Warning: magiskboot cpio returned $cpioRes (continuing repack)")
+            val patchedOut = File(workDir, "new-boot.img")
+            if (shRes == 0 && patchedOut.exists() && patchedOut.length() > 0L) {
+                emit("Patched image ready via boot_patch.sh: ${patchedOut.absolutePath} (${patchedOut.length()} bytes)")
+                return PatchResult(true, patchedOut, log.toString())
+            } else {
+                emit("Error: boot_patch.sh failed (exit=$shRes) or new-boot.img missing.")
+                return PatchResult(false, null, log.toString())
             }
+        } else {
+            emit("Warning: magiskinit/boot_patch.sh missing in assets/root; falling back to raw repack.")
         }
 
         val repackRes = runCmd(

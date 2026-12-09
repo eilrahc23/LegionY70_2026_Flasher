@@ -224,6 +224,10 @@ class MainActivity : AppCompatActivity() {
 
 
     btnPatchInitBoot.setOnClickListener {
+        btnPatchInitBoot.setOnLongClickListener {
+            flashSavedInitBootOnly()
+            true
+        }
         uiScope.launch {
             btnPatchInitBoot.isEnabled = false
             try {
@@ -434,6 +438,48 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch (_: Exception) {}
+    }
+
+
+    private fun flashSavedInitBootOnly() {
+        uiScope.launch {
+            val savedFile = selectedRootImageFile?.takeIf { it.exists() && it.length() > 0L }
+                ?: File(
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "LegionY70_Toolkit/patched_init_boot.img"
+                ).takeIf { it.exists() && it.length() > 0L }
+
+            if (savedFile == null) {
+                appendLog("[ROOT] No saved patched_init_boot.img found. Patch init_boot first.")
+                return@launch
+            }
+
+            selectedRootImageFile = savedFile
+            selectedRootStockUri = Uri.fromFile(savedFile)
+            appendLog("[ROOT] Standalone flash: ${savedFile.name} (${savedFile.length()} bytes) -> init_boot")
+            setProgressUi(10, "Flashing saved init_boot...")
+
+            val resp = withContext(Dispatchers.IO) {
+                savedFile.inputStream().use { stream ->
+                    fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
+                        if (total > 0L) {
+                            val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
+                            runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
+                        }
+                    }
+                }
+            }
+
+            if (resp.success) {
+                appendLog("[ROOT] init_boot flashed successfully. Rebooting device...")
+                withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
+                setProgressUi(100, "init_boot flash complete")
+                appendLog("[ROOT] Standalone init_boot flash complete.")
+            } else {
+                appendLog("[ROOT] Failed to flash ${savedFile.name} to init_boot.")
+                setProgressUi(0, "init_boot flash failed")
+            }
+        }
     }
 
     private fun appendLog(msg: String) {
