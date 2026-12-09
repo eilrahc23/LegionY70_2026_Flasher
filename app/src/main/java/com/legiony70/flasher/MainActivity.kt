@@ -271,7 +271,17 @@ class MainActivity : AppCompatActivity() {
                     ).apply { mkdirs() }
                     val publicPatched = File(publicDir, "patched_init_boot.img")
                     withContext(Dispatchers.IO) {
-                        outFile.copyTo(publicPatched, overwrite = true)
+                        try {
+                            if (outFile.exists() && outFile.length() > 0L) {
+                                if (outFile.canonicalPath != publicPatched.canonicalPath) {
+                                    outFile.copyTo(publicPatched, overwrite = true)
+                                }
+                            } else {
+                                appendLog("[ROOT] Warning: patched output missing before copy (${outFile.absolutePath})")
+                            }
+                        } catch (e: Exception) {
+                            appendLog("[ROOT] Warning copying patched file: ${e.message}")
+                        }
                     }
                     val activePatched = if (publicPatched.exists() && publicPatched.length() > 0L) publicPatched else outFile
                     selectedRootImageFile = activePatched
