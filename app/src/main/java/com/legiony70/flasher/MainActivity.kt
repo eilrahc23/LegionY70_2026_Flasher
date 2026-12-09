@@ -224,7 +224,7 @@ class MainActivity : AppCompatActivity() {
 
 
     btnPatchInitBoot.setOnClickListener {
-        lifecycleScope.launch {
+        uiScope.launch {
             btnPatchInitBoot.isEnabled = false
             try {
                 val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
@@ -250,34 +250,38 @@ class MainActivity : AppCompatActivity() {
                     appendLog("[ROOT] No init_boot.img found. Select init_boot.img or load firmware first.")
                     return@launch
                 }
-                appendLog("[ROOT] Patching ${sourceFile.name} with libmagiskboot.so...")
-                val publicDir = File(
-                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                    "LegionY70_Toolkit"
-                ).apply { mkdirs() }
-                val patchedOut = File(publicDir, "patched_init_boot.img")
+                appendLog("[ROOT] Patching ${sourceFile.name} (init_boot) with libmagiskboot.so...")
                 val res = withContext(Dispatchers.IO) {
                     RootPatcher.patchBootImage(
                         context = this@MainActivity,
-                        stockImage = sourceFile,
-                        outputImage = patchedOut,
+                        stockImageUri = Uri.fromFile(sourceFile),
+                        targetPartition = RootPatcher.TargetPartition.INIT_BOOT,
                         onLog = { msg -> runOnUiThread { appendLog(msg) } }
                     )
                 }
-                if (res.success && res.patchedFile != null && res.patchedFile.exists()) {
-                    selectedRootImageFile = res.patchedFile
-                    selectedRootStockUri = Uri.fromFile(res.patchedFile)
-                    tvRootImgPath.text = "Patched Ready: ${res.patchedFile.name} (${res.patchedFile.length() / 1024} KB)"
-                    appendLog("[ROOT] Standalone patch complete -> ${res.patchedFile.absolutePath} (Queued for Start Flashing Firmware)")
+                val outFile = res.outputImg
+                if (res.success && outFile != null && outFile.exists()) {
+                    val publicDir = File(
+                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                        "LegionY70_Toolkit"
+                    ).apply { mkdirs() }
+                    val publicPatched = File(publicDir, "patched_init_boot.img")
+                    withContext(Dispatchers.IO) {
+                        outFile.copyTo(publicPatched, overwrite = true)
+                    }
+                    val activePatched = if (publicPatched.exists() && publicPatched.length() > 0L) publicPatched else outFile
+                    selectedRootImageFile = activePatched
+                    selectedRootStockUri = Uri.fromFile(activePatched)
+                    tvRootImgPath.text = "Patched Ready: ${activePatched.name} (${activePatched.length() / 1024} KB)"
+                    appendLog("[ROOT] Standalone patch complete -> ${activePatched.absolutePath} (Queued for Start Flashing Firmware)")
                 } else {
-                    appendLog("[ROOT] Patch failed: ${res.message}")
+                    appendLog("[ROOT] Patch failed: ${res.logText.lineSequence().lastOrNull { it.isNotBlank() } ?: "Unknown error"}")
                 }
             } finally {
                 btnPatchInitBoot.isEnabled = true
             }
         }
     }
-
     btnPickRootImg.setOnClickListener {
             val scanDirs = listOfNotNull(
                 localFirmwareDir,
