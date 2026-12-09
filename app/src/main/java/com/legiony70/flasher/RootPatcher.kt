@@ -114,6 +114,10 @@ object RootPatcher {
                 return PatchResult(true, exported, log.toString())
             } else {
                 emit("boot_patch.sh exit=$shRes; attempting direct repack from orig_stock_boot.img...")
+                val backupStock = File(workDir, "orig_stock_boot.img")
+                if (!backupStock.exists() && stockImg.exists()) {
+                    try { stockImg.copyTo(backupStock, overwrite = true) } catch (_: Exception) {}
+                }
                 val srcForRepack = if (backupStock.exists() && backupStock.length() > 0L) backupStock else stockImg
                 val unpackCode = runCmd(
                     cmd = listOf(magiskBoot.absolutePath, "unpack", srcForRepack.absolutePath),
