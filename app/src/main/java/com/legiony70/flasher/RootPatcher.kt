@@ -88,7 +88,7 @@ object RootPatcher {
                         val rawSh = f.readText(Charsets.UTF_8)
                         val fixedSh = rawSh.replace(Regex("[0-9]*>?/proc/self/fd/[A-Za-z0-9_/-]*"), "/dev/null")
                             .replace("/proc/self/fd/", "/dev/null")
-                            .replace("./magiskboot", "\"${magiskBoot.absolutePath}\"")
+                            .replace("./magiskboot", magiskBoot.absolutePath)
                         f.writeText(fixedSh, Charsets.UTF_8)
                     } catch (_: Exception) {}
                 }
@@ -99,7 +99,8 @@ object RootPatcher {
         if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
             
             val scriptStock = File(workDir, "stock_boot.img")
-            stockImg.copyTo(scriptStock, overwrite = true)
+        stockImg.copyTo(scriptStock, overwrite = true)
+        emit("Staged stock_boot.img size: ${scriptStock.length()} bytes")
             val shRes = runCmd(
                 cmd = listOf("/system/bin/sh", bootPatchSh.absolutePath, scriptStock.name),
                 workDir = workDir,
@@ -112,7 +113,36 @@ object RootPatcher {
                 val exported = exportToDownloadsToolkit(patchedOut, ::emit)
                 return PatchResult(true, exported, log.toString())
             } else {
-                emit("Error: boot_patch.sh failed (exit=$shRes) or new-boot.img missing.")
+                emit("boot_patch.sh exit=$shRes; attempting direct repack from orig_stock_boot.img...")
+                val srcForRepack = if (backupStock.exists() && backupStock.length() > 0L) backupStock else stockImg
+                val unpackCode = runCmd(
+                    cmd = listOf(magiskBoot.absolutePath, "unpack", srcForRepack.absolutePath),
+                    workDir = workDir,
+                    envExtra = envExtra,
+                    onLine = ::emit
+                )
+                val ramdiskFile = File(workDir, "ramdisk.cpio")
+                val initBinFile = File(workDir, "magiskinit")
+                if (unpackCode == 0 && ramdiskFile.exists() && initBinFile.exists()) {
+                    runCmd(
+                        cmd = listOf(magiskBoot.absolutePath, "cpio", ramdiskFile.absolutePath, "add 750 init ${initBinFile.absolutePath}"),
+                        workDir = workDir,
+                        envExtra = envExtra,
+                        onLine = ::emit
+                    )
+                    val repCode = runCmd(
+                        cmd = listOf(magiskBoot.absolutePath, "repack", srcForRepack.absolutePath),
+                        workDir = workDir,
+                        envExtra = envExtra,
+                        onLine = ::emit
+                    )
+                    if (repCode == 0 && patchedOut.exists() && patchedOut.length() > 0L) {
+                        emit("Patched image ready via fallback repack: ${patchedOut.absolutePath} (${patchedOut.length()} bytes)")
+                        val exported = exportToDownloadsToolkit(patchedOut, ::emit)
+                        return PatchResult(true, exported, log.toString())
+                    }
+                }
+                emit("Error: boot_patch.sh failed (exit=$shRes) and fallback repack did not produce new-boot.img.")
                 return PatchResult(false, null, log.toString())
             }
         } else {
