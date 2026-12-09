@@ -1144,12 +1144,14 @@ class MainActivity : AppCompatActivity() {
                             md5 = ""
                         )
                         flashSteps += rootStep
-                        val rebootIdx = xml.steps.indexOfFirst { it.operation != "flash" }
+                        val mutableSteps = xml.steps.toMutableList()
+                        val rebootIdx = mutableSteps.indexOfFirst { it.operation != "flash" }
                         if (rebootIdx >= 0) {
-                            xml.steps.add(rebootIdx, rootStep)
+                            mutableSteps.add(rebootIdx, rootStep)
                         } else {
-                            xml.steps.add(rootStep)
+                            mutableSteps.add(rootStep)
                         }
+                        val flashSequence = mutableSteps
                         appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
                     } else {
                         appendLog("[ROOT] Enabled for '$partName', but no stock/patched .img selected/found yet; skipping root flash step.")
@@ -1174,8 +1176,8 @@ class MainActivity : AppCompatActivity() {
 
                 // Flashing Loop
                 appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
-                val total = maxOf(1, xml.steps.size)
-                for ((i, step) in xml.steps.withIndex()) {
+                val total = maxOf(1, flashSequence.size)
+                for ((i, step) in flashSequence.withIndex()) {
                     val pct = 20 + ((i + 1) * 75 / total)
                     setProgressUi(pct, "Flashing ${i + 1}/$total: ${step.partition}")
 
