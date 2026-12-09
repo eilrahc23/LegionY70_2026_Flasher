@@ -24,6 +24,8 @@ import android.view.WindowManager
 import android.provider.Settings
 import android.text.method.ScrollingMovementMethod
 import android.widget.ArrayAdapter
+import android.view.View
+import android.widget.CheckBox
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
@@ -173,19 +175,37 @@ class MainActivity : AppCompatActivity() {
         spCarrier.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, carriers)
 
         cbSkipMd5 = findViewById(R.id.cbSkipMd5)
-        cbRootAfterFlash = findViewById(R.id.cbRootAfterFlash)
-        layoutRootOptions = findViewById(R.id.layoutRootOptions)
-        spRootPartition = findViewById(R.id.spRootPartition)
-        btnPickRootImg = findViewById(R.id.btnPickRootImg)
-        tvRootImgPath = findViewById(R.id.tvRootImgPath)
-        spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
-        spFlashMode.setSelection(0)
-        spFlashMode.isEnabled = false
-        spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Recommended - Android 13+/17)", "boot (Legacy / Boot Patch)"))
-        spRootPartition.setSelection(0)
-        cbSkipMd5.setOnCheckedChangeListener { _, checked -> appendLog(if (checked) "[MD5] Skip MD5 Check enabled for this session (opt-in)." else "[MD5] MD5 checksum verification enabled.") }
-        cbRootAfterFlash.setOnCheckedChangeListener { _, checked -> layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE; tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE; appendLog(if (checked) "[ROOT] Post-flash root enabled. Select init_boot or boot and optional patched .img." else "[ROOT] Post-flash root disabled.") }
-        btnPickRootImg.setOnClickListener { pickRootImageLauncher.launch(arrayOf("*/*")) }
+    cbRootAfterFlash = findViewById(R.id.cbRootAfterFlash)
+    layoutRootOptions = findViewById(R.id.layoutRootOptions)
+    spRootPartition = findViewById(R.id.spRootPartition)
+    btnPickRootImg = findViewById(R.id.btnPickRootImg)
+    tvRootImgPath = findViewById(R.id.tvRootImgPath)
+
+    spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
+    spFlashMode.setSelection(0)
+    spFlashMode.isEnabled = false
+
+    spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Recommended - Android 13+/17)", "boot (Legacy / Boot Patch)"))
+    spRootPartition.setSelection(0)
+
+    cbSkipMd5.setOnCheckedChangeListener { _, checked ->
+        if (checked) {
+            appendLog("[MD5] Skip MD5 Check enabled for this session (opt-in).")
+        } else {
+            appendLog("[MD5] MD5 checksum verification enabled.")
+        }
+    }
+
+    cbRootAfterFlash.setOnCheckedChangeListener { _, checked ->
+        layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE
+        tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE
+        appendLog(
+            if (checked) "[ROOT] Post-flash root enabled. Select init_boot or boot and optional patched .img."
+            else "[ROOT] Post-flash root disabled."
+        )
+    }
+
+    btnPickRootImg.setOnClickListener { pickRootImageLauncher.launch(arrayOf("*/*")) }
 
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1080,7 +1100,7 @@ class MainActivity : AppCompatActivity() {
                     } else null
                     val chosenRootImg = selectedRootImageFile ?: autoImg
                     if (chosenRootImg != null && chosenRootImg.exists()) {
-                        flashSteps += ParsedFlashStep(operation = "flash", partition = partName, filename = chosenRootImg.name, md5 = "")
+                        val templateStep = xml.steps.firstOrNull { it.operation == "flash" } ?: xml.steps.first(); flashSteps += templateStep.copy(operation = "flash", partition = partName, filename = chosenRootImg.name, md5 = "")
                         appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
                     } else {
                         appendLog("[ROOT] Enabled for '$partName', but no patched .img selected/found yet; skipping root flash step.")
@@ -1141,7 +1161,28 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                if (targetCarrier != null) {
+                if (rootEnabled) {
+                val partName = rootTarget.baseName
+                val autoImg = if (selectedRootImageFile == null) {
+                    val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
+                    listOf("patched_${partName}.img", "${partName}_patched.img", "magisk_${partName}.img", "kernelsu_${partName}.img")
+                        .map { File(rootDir, it) }
+                        .firstOrNull { it.exists() && it.length() > 0L }
+                } else null
+                val chosenRootImg = selectedRootImageFile ?: autoImg
+                if (chosenRootImg != null && chosenRootImg.exists()) {
+                    appendLog("[ROOT] Flashing post-flash root image (${chosenRootImg.name}) to '$partName'...")
+                    val rootRes = withContext(Dispatchers.IO) {
+                        chosenRootImg.inputStream().use { stream ->
+                            fastboot.flashStream(partName, stream, chosenRootImg.length())
+                        }
+                    }
+                    if (rootRes.success) appendLog("[OKAY] Post-flash root flashed to '$partName'.")
+                    else appendLog("[FAILED] Post-flash root on '$partName' -> ${rootRes.fullOutput}")
+                }
+            }
+
+            if (targetCarrier != null) {
                     setProgressUi(97, "Applying carrier ($targetCarrier)...")
                     val carRes = withContext(Dispatchers.IO) { fastboot.sendCommand("oem config carrier $targetCarrier") }
                     appendLog(if (carRes.success) "[OKAY] Carrier set to $targetCarrier" else "[WARN] ${carRes.fullOutput}")
