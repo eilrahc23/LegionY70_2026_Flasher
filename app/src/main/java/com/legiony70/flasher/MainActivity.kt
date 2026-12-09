@@ -69,6 +69,29 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spFlashMode: Spinner
     private lateinit var btnStartFlash: Button
     private lateinit var btnCancelTask: Button
+    private lateinit var cbSkipMd5: CheckBox
+    private lateinit var cbRootAfterFlash: CheckBox
+    private lateinit var layoutRootOptions: View
+    private lateinit var spRootPartition: Spinner
+    private lateinit var btnPickRootImg: Button
+    private lateinit var tvRootImgPath: TextView
+    private var selectedRootImageFile: File? = null
+    private val pickRootImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            uiScope.launch {
+                val copied = withContext(Dispatchers.IO) {
+                    try {
+                        val outFile = File(cacheDir, "post_flash_root.img")
+                        contentResolver.openInputStream(uri)?.use { inp -> outFile.outputStream().use { out -> inp.copyTo(out) } }
+                        if (outFile.exists() && outFile.length() > 0L) outFile else null
+                    } catch (_: Exception) { null }
+                }
+                if (copied != null) { selectedRootImageFile = copied; tvRootImgPath.text = "Root Image: ${copied.name} (${copied.length() / 1024} KB)"; appendLog("[ROOT] Selected root image: ${copied.absolutePath}") }
+                else { appendLog("[ROOT] Failed to read selected .img file.") }
+            }
+        }
+    }
 
     private var firmwareTreeUri: Uri? = null
     private var localFirmwareDir: File? = null
@@ -149,12 +172,20 @@ class MainActivity : AppCompatActivity() {
         )
         spCarrier.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, carriers)
 
-        val modes = listOf(
-            "Smart Auto-Detect (Auto Safe-Skip on Cross-Flash)",
-            "Safe Skip (Skip gpt.bin & bootloader.img)",
-            "Flash All (Flash All Partitions from XML)"
-        )
-        spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+        cbSkipMd5 = findViewById(R.id.cbSkipMd5)
+        cbRootAfterFlash = findViewById(R.id.cbRootAfterFlash)
+        layoutRootOptions = findViewById(R.id.layoutRootOptions)
+        spRootPartition = findViewById(R.id.spRootPartition)
+        btnPickRootImg = findViewById(R.id.btnPickRootImg)
+        tvRootImgPath = findViewById(R.id.tvRootImgPath)
+        spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
+        spFlashMode.setSelection(0)
+        spFlashMode.isEnabled = false
+        spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Recommended - Android 13+/17)", "boot (Legacy / Boot Patch)"))
+        spRootPartition.setSelection(0)
+        cbSkipMd5.setOnCheckedChangeListener { _, checked -> appendLog(if (checked) "[MD5] Skip MD5 Check enabled for this session (opt-in)." else "[MD5] MD5 checksum verification enabled.") }
+        cbRootAfterFlash.setOnCheckedChangeListener { _, checked -> layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE; tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE; appendLog(if (checked) "[ROOT] Post-flash root enabled. Select init_boot or boot and optional patched .img." else "[ROOT] Post-flash root disabled.") }
+        btnPickRootImg.setOnClickListener { pickRootImageLauncher.launch(arrayOf("*/*")) }
 
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1025,57 +1056,52 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                val modeIdx = spFlashMode.selectedItemPosition
-                val useFullStock = when (modeIdx) {
-                    2 -> true
-                    1 -> false
-                    else -> !isCrossFlash && isLocked
-                }
-
+                val useFullStock = true
+                val skipMd5 = cbSkipMd5.isChecked
+                val rootEnabled = cbRootAfterFlash.isChecked
+                val rootTarget = if (spRootPartition.selectedItemPosition == 1) RootTargetPartition.BOOT else RootTargetPartition.INIT_BOOT
                 val carrierChoice = spCarrier.selectedItem.toString()
                 val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\\b").find(carrierChoice)?.groupValues?.get(1)
-
                 val fromMeta = ArbAndLogManager.getRomVersionMeta(devFp, devCid, devCarrier)
                 val toMeta = ArbAndLogManager.getRomVersionMeta(xml.softwareVersion, xml.model, targetCarrier ?: "")
                 val actionType = ArbAndLogManager.getTransitionType(fromMeta, toMeta)
-
                 activeLogFile = ArbAndLogManager.createFlashLogFile(this@MainActivity, actionType, fromMeta.tag, toMeta.tag)
                 appendLog("Flash Log Created: ${activeLogFile?.absolutePath}")
-
+                appendLog("[MODE] Locked to Flash All (${FlashMode.FLASH_ALL.label}).")
+                appendLog("[WARN] ${LegionFlashPlanner.ROLLBACK_BOOTLOADER_WARNING}")
                 val preArb = ArbAndLogManager.getBuildArbInfo(devFp)
-                if (preArb.index >= 0) {
-                    ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp)
+                if (preArb.index >= 0) { ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp) }
+                val flashSteps = xml.steps.filter { step -> step.operation == "flash" && useFullStock }.toMutableList()
+                if (rootEnabled) {
+                    val partName = rootTarget.baseName
+                    val autoImg = if (selectedRootImageFile == null) {
+                        val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
+                        listOf("patched_${partName}.img", "${partName}_patched.img", "magisk_${partName}.img", "kernelsu_${partName}.img").map { File(rootDir, it) }.firstOrNull { it.exists() && it.length() > 0L }
+                    } else null
+                    val chosenRootImg = selectedRootImageFile ?: autoImg
+                    if (chosenRootImg != null && chosenRootImg.exists()) {
+                        flashSteps += ParsedFlashStep(operation = "flash", partition = partName, filename = chosenRootImg.name, md5 = "")
+                        appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
+                    } else {
+                        appendLog("[ROOT] Enabled for '$partName', but no patched .img selected/found yet; skipping root flash step.")
+                    }
                 }
-
-                // MD5 Verification
-                appendLog("=== VERIFYING MD5 INTEGRITY ===")
-                setProgressUi(5, "Verifying MD5...")
-                val flashSteps = xml.steps.filter { step ->
-                    val isBoot = step.partition in listOf("partition", "bootloader") || step.filename in listOf("gpt.bin", "bootloader.img")
-                    step.operation == "flash" && (useFullStock || !isBoot)
+                if (skipMd5) {
+                    appendLog("[MD5] Skip MD5 Check is ENABLED (opt-in). Bypassing MD5 checksum verification.")
+                    setProgressUi(20, "MD5 Skipped (Opt-in)")
+                } else {
+                    appendLog("=== VERIFYING MD5 INTEGRITY ===")
+                    setProgressUi(5, "Verifying MD5...")
+                    for ((idx, step) in flashSteps.withIndex()) {
+                        if (step.partition in listOf(RootTargetPartition.INIT_BOOT.baseName, RootTargetPartition.BOOT.baseName) && step.md5.isBlank()) { continue }
+                        if (step.md5.isBlank()) { appendLog("[BLOCKED] No MD5 hash in XML for ${step.filename}"); return@launch }
+                        val actualMd5 = withContext(Dispatchers.IO) { val entry = openFirmwareEntry(step.filename) ?: return@withContext null; entry.first.use { ArbAndLogManager.computeMd5(it) } }
+                        if (actualMd5 == null) { appendLog("[BLOCKED] Missing file: ${step.filename}"); return@launch }
+                        if (!actualMd5.equals(step.md5, ignoreCase = true)) { appendLog("[BLOCKED] MD5 MISMATCH on ${step.filename}! Expected ${step.md5}, got $actualMd5"); return@launch }
+                        setProgressUi(5 + ((idx + 1) * 15 / maxOf(1, flashSteps.size)), "MD5 OK (${idx + 1}/${flashSteps.size})")
+                    }
+                    appendLog("[PASS] All ${flashSteps.size} files passed MD5 check!")
                 }
-
-                for ((idx, step) in flashSteps.withIndex()) {
-                    if (step.md5.isBlank()) {
-                        appendLog("[BLOCKED] No MD5 hash in XML for ${step.filename}")
-                        return@launch
-                    }
-                    val actualMd5 = withContext(Dispatchers.IO) {
-                        val entry = openFirmwareEntry(step.filename) ?: return@withContext null
-                        entry.first.use { ArbAndLogManager.computeMd5(it) }
-                    }
-                    if (actualMd5 == null) {
-                        appendLog("[BLOCKED] Missing file: ${step.filename}")
-                        return@launch
-                    }
-                    if (!actualMd5.equals(step.md5, ignoreCase = true)) {
-                        appendLog("[BLOCKED] MD5 MISMATCH on ${step.filename}! Expected ${step.md5}, got $actualMd5")
-                        return@launch
-                    }
-                    val pct = 5 + ((idx + 1) * 15 / maxOf(1, flashSteps.size))
-                    setProgressUi(pct, "MD5 OK (${idx + 1}/${flashSteps.size})")
-                }
-                appendLog("[PASS] All ${flashSteps.size} files passed MD5 check!")
 
                 // Flashing Loop
                 appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
