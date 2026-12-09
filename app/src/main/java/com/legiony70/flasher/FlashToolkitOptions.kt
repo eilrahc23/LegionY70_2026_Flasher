@@ -111,7 +111,7 @@ fun buildPlan(
     }
 
     emit("[LOG] Session log: ${logFile.absolutePath}")
-    emit("[MODE] ${options.flashMode.label} \vert{} Relation:${options.rollbackRelation.label}")
+            runCatching { logFile.appendText(msg + "\n") }
 
     val isRollback = options.rollbackRelation == RollbackRelation.DOWNGRADE
     if (isRollback || options.flashMode == FlashMode.FLASH_ALL) {
