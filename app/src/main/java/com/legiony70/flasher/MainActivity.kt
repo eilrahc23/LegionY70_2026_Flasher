@@ -1144,14 +1144,12 @@ class MainActivity : AppCompatActivity() {
                             md5 = ""
                         )
                         flashSteps += rootStep
-                        val mutableSteps = xml.steps.toMutableList()
-                        val rebootIdx = mutableSteps.indexOfFirst { it.operation != "flash" }
+                        val rebootIdx = xml.steps.indexOfFirst { it.operation != "flash" }
                         if (rebootIdx >= 0) {
-                            mutableSteps.add(rebootIdx, rootStep)
+                            xml.steps.add(rebootIdx, rootStep)
                         } else {
-                            mutableSteps.add(rootStep)
+                            xml.steps.add(rootStep)
                         }
-                        val flashSequence = mutableSteps
                         appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
                     } else {
                         appendLog("[ROOT] Enabled for '$partName', but no stock/patched .img selected/found yet; skipping root flash step.")
@@ -1175,6 +1173,23 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // Flashing Loop
+                val flashSequence = xml.steps.toMutableList()
+                if (rootEnabled && selectedRootImageFile != null && selectedRootImageFile!!.exists()) {
+                    val partName = rootTarget.baseName
+                    val rootImgFile = selectedRootImageFile!!
+                    val alreadyQueued = flashSequence.any { it.operation == "flash" && it.partition == partName && it.filename == rootImgFile.name }
+                    if (!alreadyQueued) {
+                        val templateStep = flashSequence.firstOrNull { it.operation == "flash" } ?: flashSequence.first()
+                        val rootStep = templateStep.copy(
+                            operation = "flash",
+                            partition = partName,
+                            filename = rootImgFile.name,
+                            md5 = ""
+                        )
+                        val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
+                        if (rebootIdx >= 0) flashSequence.add(rebootIdx, rootStep) else flashSequence.add(rootStep)
+                    }
+                }
                 appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
                 val total = maxOf(1, flashSequence.size)
                 for ((i, step) in flashSequence.withIndex()) {
