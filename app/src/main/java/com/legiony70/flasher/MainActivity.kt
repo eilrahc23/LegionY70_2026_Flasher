@@ -223,15 +223,16 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    btnPatchInitBoot.setOnClickListener {
-        findViewById<android.view.View>(R.id.btnFlashInitBoot)?.setOnClickListener {
+    findViewById<android.view.View>(R.id.btnFlashInitBoot)?.setOnClickListener {
         flashSavedInitBootOnly()
     }
 
     btnPatchInitBoot.setOnLongClickListener {
-            flashSavedInitBootOnly()
-            true
-        }
+        flashSavedInitBootOnly()
+        true
+    }
+
+    btnPatchInitBoot.setOnClickListener {
         uiScope.launch {
             btnPatchInitBoot.isEnabled = false
             try {
