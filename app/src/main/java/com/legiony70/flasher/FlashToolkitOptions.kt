@@ -1,4 +1,4 @@
-package com.eilrahc23.legiony70.flasher
+package com.legiony70.flasher
 
 import android.content.Context
 import android.os.Environment
