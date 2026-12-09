@@ -214,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                 android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
             ).distinct()
             val foundImgs = scanDirs.flatMap { dir ->
-                dir.walkTopDown().maxDepth(3).filter { it.isFile && it.extension.equals("img", ignoreCase = true) }.toList()
+                dir.walkTopDown().maxDepth(5).filter { it.isFile && it.extension.equals("img", ignoreCase = true) }.toList()
             }.distinctBy { it.absolutePath }.sortedWith(
                 compareBy<File>({ !(it.name.contains("init_boot", true) || it.name.contains("boot", true)) }, { it.name })
             )
@@ -224,7 +224,7 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("Select Stock / Patched Image")
                     .setItems(labels) { _, which ->
                         if (which == foundImgs.size) {
-                            pickRootImageLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+                            pickRootImageLauncher.launch(arrayOf("*/*"))
                         } else {
                             val chosen = foundImgs[which]
                             selectedRootStockUri = Uri.fromFile(chosen)
@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     .show()
             } else {
-                pickRootImageLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+                pickRootImageLauncher.launch(arrayOf("*/*"))
             }
         }
 
