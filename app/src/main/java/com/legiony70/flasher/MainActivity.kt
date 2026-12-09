@@ -480,7 +480,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         runOnUiThread {
-                            appendLog("[ROOT] $partName -> success=${r.success}, msg=${r.message}")
+                            appendLog("[ROOT] $partName -> success=${r.success}, detail=$r")
                         }
                         r.success
                     }
