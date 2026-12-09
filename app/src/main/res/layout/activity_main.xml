@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true"
     android:orientation="vertical"
-    android:background="#141418" android:weightSum="3">
+    android:background="#141418">
 
     <!-- Red Banner -->
     <TextView
@@ -13,11 +13,11 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#B91919"
-        android:padding="8dp"
+        android:padding="10dp"
         android:gravity="center"
         android:text="LEGION Y70 (2026) FASTBOOT TOOLKIT  |  lolinet: Chen Feng Zhi Lei &amp; Erfan Abdi  |  NOT FOR SALE"
         android:textColor="#FFFFFF"
-        android:textSize="11sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <ScrollView
@@ -30,7 +30,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp" android:weightSum="3">
+            android:padding="12dp">
 
             <!-- USB Connection Card -->
             <LinearLayout
@@ -38,8 +38,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="#1E2128"
-                android:padding="10dp"
-                android:layout_marginBottom="10dp" android:weightSum="3">
+                android:padding="12dp"
+                android:layout_marginBottom="12dp">
 
                 <TextView
                     android:id="@+id/tvUsbStatus"
@@ -47,76 +47,78 @@
                     android:layout_height="wrap_content"
                     android:text="USB Status: Not Connected (Connect Legion Y70 in Fastboot via OTG)"
                     android:textColor="#FFD700"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
-                    android:layout_marginBottom="6dp" />
+                    android:layout_marginBottom="8dp" />
 
                 <Button
                     android:id="@+id/btnConnectUsb"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
+                    android:layout_height="52dp"
                     android:text="Connect Fastboot USB Device"
                     android:backgroundTint="#0076D2"
                     android:textColor="#FFFFFF"
+                    android:textSize="15sp"
                     android:textAllCaps="false" />
             </LinearLayout>
 
-            <!-- Section 1: Firmware Selection + ZIP Extractor + Downloader -->
+            <!-- Section 1: Firmware Selection -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="#1E2128"
-                android:padding="10dp"
-                android:layout_marginBottom="10dp" android:weightSum="3">
+                android:padding="12dp"
+                android:layout_marginBottom="12dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="1. Stock Firmware (Folder / .ZIP Extractor / lolinet)"
                     android:textColor="#00E5FF"
-                    android:textSize="13sp"
+                    android:textSize="15sp"
                     android:textStyle="bold"
-                    android:layout_marginBottom="6dp" />
+                    android:layout_marginBottom="8dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:weightSum="3">
+                    android:orientation="horizontal"
+                    android:weightSum="2">
 
                     <Button
                         android:id="@+id/btnPickFirmwareDir"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
                         android:text="Pick Folder (XML)"
                         android:backgroundTint="#0076D2"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
 
                     <Button
                         android:id="@+id/btnPickZip"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="8dp"
                         android:text="Extract .ZIP ROM"
                         android:backgroundTint="#107C8A"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
                 </LinearLayout>
 
                 <Button
                     android:id="@+id/btnDownloadFirmware"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="6dp"
                     android:text="Download Official Firmware (lolinet Direct)"
                     android:backgroundTint="#127A5A"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textAllCaps="false" />
 
                 <TextView
@@ -125,39 +127,39 @@
                     android:layout_height="wrap_content"
                     android:text="Firmware: None loaded (Validates avr / avr_cn / avr_g &amp; MD5)"
                     android:textColor="#CCCCCC"
-                    android:textSize="11sp"
-                    android:layout_marginTop="6dp"
-                    android:layout_marginBottom="8dp" />
+                    android:textSize="12sp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="10dp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Select Carrier:"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:textSize="14sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:layout_marginBottom="8dp" android:weightSum="3">
+                    android:layout_marginBottom="10dp">
 
                     <Spinner
                         android:id="@+id/spCarrier"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
                         android:background="#2A2D38" />
 
                     <Button
                         android:id="@+id/btnApplyCarrier"
                         android:layout_width="wrap_content"
-                        android:layout_height="42dp"
-                        android:layout_marginStart="6dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
                         android:text="Apply Carrier"
                         android:backgroundTint="#0076D2"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
                 </LinearLayout>
 
@@ -166,15 +168,24 @@
                     android:layout_height="wrap_content"
                     android:text="Flash Mode:"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:textSize="14sp" />
 
                 <Spinner
                     android:id="@+id/spFlashMode"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="48dp"
                     android:background="#2A2D38"
+                    android:layout_marginBottom="10dp" />
+
+                <CheckBox
+                    android:id="@+id/cbSkipMd5"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Skip MD5 Check (Opt-in / Repeat Flash)"
+                    android:textColor="#E2E8F0"
+                    android:buttonTint="#38BDF8"
+                    android:textSize="13sp"
                     android:layout_marginBottom="8dp" />
-                <CheckBox android:id="@+id/cbSkipMd5" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Skip MD5 Check (Opt-in / Repeat Flash)" android:textColor="#E2E8F0" android:buttonTint="#38BDF8" android:textSize="12sp" android:layout_marginBottom="6dp" />
 
                 <CheckBox
                     android:id="@+id/cbRootAfterFlash"
@@ -183,8 +194,8 @@
                     android:text="Root after Flash (init_boot)"
                     android:textColor="#E2E8F0"
                     android:buttonTint="#38BDF8"
-                    android:textSize="12sp"
-                    android:layout_marginBottom="6dp" />
+                    android:textSize="13sp"
+                    android:layout_marginBottom="8dp" />
 
                 <LinearLayout
                     android:id="@+id/layoutRootOptions"
@@ -192,14 +203,14 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:visibility="gone"
-                    android:layout_marginBottom="8dp" android:weightSum="3">
+                    android:layout_marginBottom="10dp">
 
                     <Spinner
                         android:id="@+id/spRootPartition"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="44dp"
                         android:background="#2A2D38"
-                        android:layout_marginBottom="6dp" />
+                        android:layout_marginBottom="8dp" />
 
                     <TextView
                         android:id="@+id/tvRootImgPath"
@@ -207,111 +218,110 @@
                         android:layout_height="wrap_content"
                         android:text="No init_boot image selected"
                         android:textColor="#CCCCCC"
-                        android:textSize="11sp"
+                        android:textSize="12sp"
                         android:visibility="gone"
-                        android:layout_marginBottom="6dp" />
+                        android:layout_marginBottom="8dp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal" android:weightSum="3">
+                        android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/btnPickRootImg"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="50dp"
                             android:layout_weight="1"
                             android:text="Select"
                             android:backgroundTint="#0076D2"
                             android:textColor="#FFFFFF"
-                            android:textSize="12sp"
+                            android:textSize="14sp"
                             android:textAllCaps="false" />
 
                         <Button
                             android:id="@+id/btnPatchInitBoot"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="50dp"
                             android:layout_weight="1"
-                            android:layout_marginStart="6dp"
+                            android:layout_marginStart="8dp"
                             android:text="Patch"
                             android:backgroundTint="#127A5A"
                             android:textColor="#FFFFFF"
-                            android:textSize="12sp"
+                            android:textSize="14sp"
                             android:textAllCaps="false" />
 
                         <Button
                             android:id="@+id/btnFlashInitBoot"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="50dp"
                             android:layout_weight="1"
-                            android:layout_marginStart="6dp"
+                            android:layout_marginStart="8dp"
                             android:maxLines="1"
                             android:ellipsize="end"
                             android:gravity="center"
-                            android:paddingHorizontal="2dp"
+                            android:paddingHorizontal="4dp"
                             android:text="Flash init_boot"
                             android:backgroundTint="#383A44"
                             android:textColor="#FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="13sp"
                             android:textAllCaps="false" />
                     </LinearLayout>
                 </LinearLayout>
-                
 
                 <Button
                     android:id="@+id/btnStartFlash"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="56dp"
                     android:text="START FLASHING FIRMWARE"
                     android:backgroundTint="#129444"
                     android:textColor="#FFFFFF"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
-
             <!-- Section 2: Device Controls -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="#1E2128"
-                android:padding="10dp"
-                android:layout_marginBottom="10dp" android:weightSum="3">
+                android:padding="12dp"
+                android:layout_marginBottom="12dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="2. Fastboot Device Controls &amp; ARB Relock Guard"
                     android:textColor="#00E5FF"
-                    android:textSize="13sp"
+                    android:textSize="15sp"
                     android:textStyle="bold"
-                    android:layout_marginBottom="6dp" />
+                    android:layout_marginBottom="8dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:weightSum="3">
+                    android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btnCheckDevice"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
                         android:text="Check Device / BL"
                         android:backgroundTint="#383A44"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
 
                     <Button
                         android:id="@+id/btnFixFb"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="8dp"
                         android:text="Fix Fastboot Stuck"
                         android:backgroundTint="#383A44"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
                 </LinearLayout>
 
@@ -319,29 +329,29 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:layout_marginTop="4dp" android:weightSum="3">
+                    android:layout_marginTop="6dp">
 
                     <Button
                         android:id="@+id/btnRebootBl"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
                         android:text="Reboot Bootloader"
                         android:backgroundTint="#2E303A"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
 
                     <Button
                         android:id="@+id/btnRebootSys"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="8dp"
                         android:text="Reboot System"
                         android:backgroundTint="#2E303A"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
                 </LinearLayout>
 
@@ -349,55 +359,55 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:layout_marginTop="4dp" android:weightSum="3">
+                    android:layout_marginTop="6dp">
 
                     <Button
                         android:id="@+id/btnUnlockData"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
                         android:text="Copy Unlock Data"
                         android:backgroundTint="#0066B6"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
 
                     <Button
                         android:id="@+id/btnUnlockBl"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="8dp"
                         android:text="Unlock BL"
                         android:backgroundTint="#A52626"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="14sp"
                         android:textAllCaps="false" />
                 </LinearLayout>
 
                 <Button
                     android:id="@+id/btnMotoUnlockPortal"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="6dp"
                     android:text="Open Motorola Unlock Portal (Browser)"
                     android:backgroundTint="#1E5AA8"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textAllCaps="false" />
 
                 <Button
                     android:id="@+id/btnRelockBl"
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="6dp"
                     android:text="Re-Lock Bootloader (ARB Safety Check)"
                     android:backgroundTint="#CC7000"
                     android:textColor="#FFFFFF"
+                    android:textSize="14sp"
                     android:textStyle="bold"
                     android:textAllCaps="false" />
             </LinearLayout>
-
         </LinearLayout>
     </ScrollView>
 
@@ -407,10 +417,10 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="#181A20"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="8dp" android:weightSum="3">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp">
 
         <TextView
             android:id="@+id/tvProgress"
@@ -418,22 +428,22 @@
             android:layout_height="wrap_content"
             android:text="Status: Idle (0%)"
             android:textColor="#00E5FF"
-            android:textSize="11sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <ProgressBar
             android:id="@+id/progressBar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="14dp"
+            android:layout_height="16dp"
             android:max="100"
             android:progress="0"
-            android:layout_marginBottom="4dp" />
+            android:layout_marginBottom="6dp" />
 
         <ScrollView
             android:id="@+id/consoleScrollView"
             android:layout_width="match_parent"
-            android:layout_height="175dp"
+            android:layout_height="200dp"
             android:background="#0D0E11"
             android:fadeScrollbars="false"
             android:scrollbars="vertical"
@@ -443,9 +453,9 @@
                 android:id="@+id/tvConsole"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="8dp"
+                android:padding="10dp"
                 android:textColor="#90EE90"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:typeface="monospace"
                 android:textIsSelectable="true" />
         </ScrollView>
@@ -454,17 +464,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:weightSum="4">
 
             <Button
                 android:id="@+id/btnClearLog"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
                 android:padding="0dp"
                 android:text="Clear"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:backgroundTint="#A52626"
                 android:textColor="#FFFFFF"
                 android:textAllCaps="false" />
@@ -472,12 +482,12 @@
             <Button
                 android:id="@+id/btnCancelTask"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="6dp"
                 android:padding="0dp"
                 android:text="Cancel"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:backgroundTint="#4A4D58"
                 android:textColor="#FFFFFF"
                 android:enabled="false"
@@ -486,12 +496,12 @@
             <Button
                 android:id="@+id/btnOpenToolkitFolder"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="6dp"
                 android:padding="0dp"
                 android:text="Folder"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:backgroundTint="#3A5F4B"
                 android:textColor="#FFFFFF"
                 android:textAllCaps="false" />
@@ -499,12 +509,12 @@
             <Button
                 android:id="@+id/btnCheckUpdates"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="6dp"
                 android:padding="0dp"
                 android:text="Updates"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:backgroundTint="#2B5B84"
                 android:textColor="#FFFFFF"
                 android:textAllCaps="false" />
