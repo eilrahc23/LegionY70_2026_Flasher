@@ -1144,11 +1144,11 @@ class MainActivity : AppCompatActivity() {
                             md5 = ""
                         )
                         flashSteps += rootStep
-                        val rebootIdx = xml.steps.indexOfFirst { it.operation != "flash" }
+                        val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
                         if (rebootIdx >= 0) {
-                            xml.steps.add(rebootIdx, rootStep)
+                            flashSequence.add(rebootIdx, rootStep)
                         } else {
-                            xml.steps.add(rootStep)
+                            flashSequence.add(rootStep)
                         }
                         appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
                     } else {
