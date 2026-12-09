@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var layoutRootOptions: View
     private lateinit var spRootPartition: Spinner
     private lateinit var btnPickRootImg: Button
+    private lateinit var btnPatchInitBoot: Button
     private lateinit var tvRootImgPath: TextView
     private var selectedRootImageFile: File? = null
     private var selectedRootStockUri: Uri? = null
@@ -193,13 +194,15 @@ class MainActivity : AppCompatActivity() {
     layoutRootOptions = findViewById(R.id.layoutRootOptions)
     spRootPartition = findViewById(R.id.spRootPartition)
     btnPickRootImg = findViewById(R.id.btnPickRootImg)
+    btnPatchInitBoot = findViewById(R.id.btnPatchInitBoot)
     tvRootImgPath = findViewById(R.id.tvRootImgPath)
 
     spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
     spFlashMode.setSelection(0)
     spFlashMode.isEnabled = false
 
-    spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Recommended - Android 13+/17)", "boot (Legacy / Boot Patch)"))
+    spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Android 13+/17 Only)"))
+    spRootPartition.isEnabled = false
     spRootPartition.setSelection(0)
 
     cbSkipMd5.setOnCheckedChangeListener { _, checked ->
@@ -214,9 +217,65 @@ class MainActivity : AppCompatActivity() {
         layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE
         tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE
         appendLog(
-            if (checked) "[ROOT] Post-flash root enabled. Select init_boot or boot and optional patched .img."
+            if (checked) "[ROOT] Post-flash root enabled (init_boot only). Select or auto-detect init_boot.img, then Patch or Start Flash."
             else "[ROOT] Post-flash root disabled."
         )
+    }
+
+
+    btnPatchInitBoot.setOnClickListener {
+        lifecycleScope.launch {
+            btnPatchInitBoot.isEnabled = false
+            try {
+                val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
+                val sourceFile: File? = withContext(Dispatchers.IO) {
+                    val existing = selectedRootImageFile
+                    if (existing != null && existing.exists() && existing.length() > 0L) {
+                        existing
+                    } else {
+                        val direct = File(rootDir, "init_boot.img")
+                        if (direct.exists() && direct.length() > 0L) {
+                            direct
+                        } else {
+                            val entry = openFirmwareEntry("init_boot.img")
+                            if (entry != null) {
+                                val outStock = File(cacheDir, "auto_stock_init_boot.img")
+                                entry.first.use { inp -> outStock.outputStream().use { out -> inp.copyTo(out) } }
+                                if (outStock.exists() && outStock.length() > 0L) outStock else null
+                            } else null
+                        }
+                    }
+                }
+                if (sourceFile == null) {
+                    appendLog("[ROOT] No init_boot.img found. Select init_boot.img or load firmware first.")
+                    return@launch
+                }
+                appendLog("[ROOT] Patching ${sourceFile.name} with libmagiskboot.so...")
+                val publicDir = File(
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "LegionY70_Toolkit"
+                ).apply { mkdirs() }
+                val patchedOut = File(publicDir, "patched_init_boot.img")
+                val res = withContext(Dispatchers.IO) {
+                    RootPatcher.patchBootImage(
+                        context = this@MainActivity,
+                        stockImage = sourceFile,
+                        outputImage = patchedOut,
+                        onLog = { msg -> runOnUiThread { appendLog(msg) } }
+                    )
+                }
+                if (res.success && res.patchedFile != null && res.patchedFile.exists()) {
+                    selectedRootImageFile = res.patchedFile
+                    selectedRootStockUri = Uri.fromFile(res.patchedFile)
+                    tvRootImgPath.text = "Patched Ready: ${res.patchedFile.name} (${res.patchedFile.length() / 1024} KB)"
+                    appendLog("[ROOT] Standalone patch complete -> ${res.patchedFile.absolutePath} (Queued for Start Flashing Firmware)")
+                } else {
+                    appendLog("[ROOT] Patch failed: ${res.message}")
+                }
+            } finally {
+                btnPatchInitBoot.isEnabled = true
+            }
+        }
     }
 
     btnPickRootImg.setOnClickListener {
@@ -226,10 +285,12 @@ class MainActivity : AppCompatActivity() {
                 android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
             ).distinct()
             val foundImgs = scanDirs.flatMap { dir ->
-                dir.walkTopDown().maxDepth(5).filter { it.isFile && it.extension.equals("img", ignoreCase = true) }.toList()
-            }.distinctBy { it.absolutePath }.sortedWith(
-                compareBy<File>({ !(it.name.contains("init_boot", true) || it.name.contains("boot", true)) }, { it.name })
-            )
+                dir.walkTopDown().maxDepth(5).filter {
+                    it.isFile &&
+                    it.extension.equals("img", ignoreCase = true) &&
+                    it.name.contains("init_boot", ignoreCase = true)
+                }.toList()
+            }.distinctBy { it.absolutePath }.sortedBy { it.name }
             if (foundImgs.isNotEmpty()) {
                 val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
                 android.app.AlertDialog.Builder(this@MainActivity)
@@ -1123,7 +1184,7 @@ class MainActivity : AppCompatActivity() {
                 val useFullStock = true
                 val skipMd5 = cbSkipMd5.isChecked
                 val rootEnabled = cbRootAfterFlash.isChecked
-                val rootTarget = if (spRootPartition.selectedItemPosition == 1) RootTargetPartition.BOOT else RootTargetPartition.INIT_BOOT
+                val rootTarget = RootTargetPartition.INIT_BOOT
                 val carrierChoice = spCarrier.selectedItem.toString()
                 val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\\b").find(carrierChoice)?.groupValues?.get(1)
                 val fromMeta = ArbAndLogManager.getRomVersionMeta(devFp, devCid, devCarrier)
