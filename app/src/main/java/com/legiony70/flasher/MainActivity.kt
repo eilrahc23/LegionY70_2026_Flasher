@@ -78,8 +78,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPickRootImg: Button
     private lateinit var tvRootImgPath: TextView
     private var selectedRootImageFile: File? = null
+    private var selectedRootStockUri: Uri? = null
     private val pickRootImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            selectedRootStockUri = uri
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             uiScope.launch {
                 val copied = withContext(Dispatchers.IO) {
@@ -1094,16 +1096,63 @@ class MainActivity : AppCompatActivity() {
                 val flashSteps = xml.steps.filter { step -> step.operation == "flash" && useFullStock }.toMutableList()
                 if (rootEnabled) {
                     val partName = rootTarget.baseName
-                    val autoImg = if (selectedRootImageFile == null) {
-                        val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
-                        listOf("patched_${partName}.img", "${partName}_patched.img", "magisk_${partName}.img", "kernelsu_${partName}.img").map { File(rootDir, it) }.firstOrNull { it.exists() && it.length() > 0L }
-                    } else null
-                    val chosenRootImg = selectedRootImageFile ?: autoImg
+                    val patchTarget = if (rootTarget == RootTargetPartition.BOOT) {
+                        RootPatcher.TargetPartition.BOOT
+                    } else {
+                        RootPatcher.TargetPartition.INIT_BOOT
+                    }
+                    val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
+                    val stockUri = selectedRootStockUri
+                    val chosenRootImg: File? = if (stockUri != null) {
+                        appendLog("[ROOT] Patching selected stock '$partName' image in-app via libmagiskboot...")
+                        val patchRes = withContext(Dispatchers.IO) {
+                            RootPatcher.patchBootImage(
+                                context = this@MainActivity,
+                                stockImageUri = stockUri,
+                                targetPartition = patchTarget,
+                                onLog = { line -> runOnUiThread { appendLog("[ROOT] $line") } }
+                            )
+                        }
+                        val outImg = patchRes.outputImg
+                        if (!patchRes.success || outImg == null || !outImg.exists() || outImg.length() == 0L) {
+                            appendLog("[BLOCKED] In-app root patching failed for '$partName'.")
+                            return@launch
+                        }
+                        val stagedFile = withContext(Dispatchers.IO) {
+                            rootDir.mkdirs()
+                            val dest = File(rootDir, "patched_${partName}.img")
+                            outImg.copyTo(dest, overwrite = true)
+                            dest
+                        }
+                        selectedRootImageFile = stagedFile
+                        stagedFile
+                    } else {
+                        selectedRootImageFile ?: listOf(
+                            "patched_${partName}.img",
+                            "${partName}_patched.img",
+                            "magisk_${partName}.img",
+                            "kernelsu_${partName}.img"
+                        ).map { File(rootDir, it) }.firstOrNull { it.exists() && it.length() > 0L }
+                    }
+
                     if (chosenRootImg != null && chosenRootImg.exists()) {
-                        val templateStep = xml.steps.firstOrNull { it.operation == "flash" } ?: xml.steps.first(); flashSteps += templateStep.copy(operation = "flash", partition = partName, filename = chosenRootImg.name, md5 = "")
+                        val templateStep = xml.steps.firstOrNull { it.operation == "flash" } ?: xml.steps.first()
+                        val rootStep = templateStep.copy(
+                            operation = "flash",
+                            partition = partName,
+                            filename = chosenRootImg.name,
+                            md5 = ""
+                        )
+                        flashSteps += rootStep
+                        val rebootIdx = xml.steps.indexOfFirst { it.operation != "flash" }
+                        if (rebootIdx >= 0) {
+                            xml.steps.add(rebootIdx, rootStep)
+                        } else {
+                            xml.steps.add(rootStep)
+                        }
                         appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
                     } else {
-                        appendLog("[ROOT] Enabled for '$partName', but no patched .img selected/found yet; skipping root flash step.")
+                        appendLog("[ROOT] Enabled for '$partName', but no stock/patched .img selected/found yet; skipping root flash step.")
                     }
                 }
                 if (skipMd5) {
