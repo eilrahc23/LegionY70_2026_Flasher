@@ -71,10 +71,7 @@ object RootPatcher {
             return PatchResult(false, null, log.toString())
         }
 
-        val bootPatchSh = File(workDir, "boot_patch.sh")
-        val initBin = File(workDir, "magiskinit")
-        if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
-            val envExtra = buildMap {
+        val envExtra = buildMap {
                 put("BOOTMODE", "false")
                 put("KEEPVERITY", if (keepVerity) "true" else "false")
                 put("KEEPFORCEENCRYPT", if (keepForceEncrypt) "true" else "false")
@@ -83,6 +80,10 @@ object RootPatcher {
                 val stubApk = File(workDir, "stub.apk")
                 if (stubApk.exists()) put("STUBAPK", stubApk.absolutePath)
             }
+        val bootPatchSh = File(workDir, "boot_patch.sh")
+        val initBin = File(workDir, "magiskinit")
+        if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
+            
             val scriptStock = File(workDir, "stock_boot.img")
             stockImg.copyTo(scriptStock, overwrite = true)
             val shRes = runCmd(
