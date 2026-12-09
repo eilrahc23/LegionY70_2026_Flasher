@@ -281,7 +281,7 @@ class MainActivity : AppCompatActivity() {
                         .setPositiveButton("Flash init_boot Only") { _, _ ->
                             uiScope.launch {
                                 appendLog("[ROOT] Flashing ${activePatched.name} directly to init_boot...")
-                                val ok = withContext(Dispatchers.IO) {
+                                val resp = withContext(Dispatchers.IO) {
                                     activePatched.inputStream().use { stream ->
                                         fastboot.flashStream("init_boot", stream, activePatched.length()) { sent, total ->
                                             if (total > 0L) {
@@ -291,6 +291,7 @@ class MainActivity : AppCompatActivity() {
                                         }
                                     }
                                 }
+                                val ok = resp.success
                                 if (ok) {
                                     appendLog("[ROOT] init_boot flashed successfully. Sending reboot...")
                                     withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
