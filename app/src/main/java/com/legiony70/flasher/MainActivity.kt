@@ -473,7 +473,19 @@ class MainActivity : AppCompatActivity() {
             selectedRootImageFile = savedFile
             selectedRootStockUri = Uri.fromFile(savedFile)
             appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
-            setProgressUi(10, "Flashing patched_init_boot.img...")
+            setProgressUi(10, "Checking slot & flashing patched_init_boot.img...")
+
+            var currentSlot = ""
+            var isUserspace = ""
+            withContext(Dispatchers.IO) {
+                val slotResp = fastboot.sendCommand("getvar:current-slot", 5000)
+                val userspaceResp = fastboot.sendCommand("getvar:is-userspace", 5000)
+                currentSlot = slotResp.payload.trim().lowercase()
+                isUserspace = userspaceResp.payload.trim().lowercase()
+                runOnUiThread {
+                    appendLog("[ROOT] current-slot -> $slotResp | is-userspace -> $userspaceResp")
+                }
+            }
 
             suspend fun flashToPart(partName: String): Boolean {
                 appendLog("[ROOT] Writing ${savedFile.name} -> $partName ...")
@@ -493,59 +505,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            var currentSlot = ""
-            withContext(Dispatchers.IO) {
-                val slotResp = fastboot.sendCommand("getvar:current-slot", 5000)
-                val userspaceResp = fastboot.sendCommand("getvar:is-userspace", 5000)
-                currentSlot = slotResp.payload.trim().lowercase()
-                runOnUiThread {
-                    appendLog("[ROOT] current-slot -> $slotResp | is-userspace -> $userspaceResp")
-                }
-            }
-
             val primarySlotPart = when (currentSlot) {
                 "b" -> "init_boot_b"
                 "a" -> "init_boot_a"
                 else -> "init_boot_a"
             }
 
-            var ok = flashToPart("init_boot")
+            var ok = flashToPart(primarySlotPart)
             if (!ok) {
-                ok = flashToPart(primarySlotPart)
+                ok = flashToPart("init_boot")
             }
             if (!ok) {
                 val altSlotPart = if (primarySlotPart == "init_boot_a") "init_boot_b" else "init_boot_a"
                 ok = flashToPart(altSlotPart)
             }
-            if (!ok) {
-                appendLog("[ROOT] Rebooting to fastbootd & resetting USB connection (waiting 4.5s)...")
-                withContext(Dispatchers.IO) {
-                    fastboot.sendCommand("reboot fastboot", 15000)
-                    fastboot.close()
-                    kotlinx.coroutines.delay(4500L)
-                }
-                val devNow = usbManager.deviceList.values.firstOrNull()
-                if (devNow != null) {
-                    appendLog("[ROOT] Re-attaching USB device: ${devNow.deviceName}")
-                    connectDevice(devNow)
-                    withContext(Dispatchers.IO) { kotlinx.coroutines.delay(800L) }
-                } else {
-                    appendLog("[ROOT] Warning: No USB device found in deviceList after fastbootd reboot.")
-                }
-
-                ok = flashToPart(primarySlotPart)
-                if (!ok) {
-                    ok = flashToPart("init_boot")
-                }
-            }
 
             if (ok) {
-                appendLog("[ROOT] Patched init_boot flashed. Rebooting device...")
+                appendLog("[ROOT] Patched init_boot flashed in bootloader (userspace=$isUserspace). Rebooting device...")
                 withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
                 setProgressUi(100, "init_boot flash complete")
                 appendLog("[ROOT] Standalone init_boot flash complete.")
             } else {
-                appendLog("[ROOT] Failed to flash ${savedFile.name} across init_boot / init_boot_a / init_boot_b.")
+                appendLog("[ROOT] Failed to flash ${savedFile.name} in bootloader across $primarySlotPart / init_boot.")
                 setProgressUi(0, "init_boot flash failed")
             }
         }

@@ -16,8 +16,8 @@ android {
         applicationId = "com.legiony70.flasher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 36
-        versionName = "2.9.31"
+        versionCode = 37
+        versionName = "2.9.33"
     }
 
     signingConfigs {
