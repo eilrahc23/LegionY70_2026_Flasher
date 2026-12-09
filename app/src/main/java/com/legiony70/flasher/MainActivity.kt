@@ -419,6 +419,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        try { uiScope.cancel() } catch (_: Exception) {}
         super.onDestroy()
         cancelDownloadFlag.set(true)
         setKeepAwake(false)
@@ -473,60 +474,30 @@ class MainActivity : AppCompatActivity() {
             selectedRootImageFile = savedFile
             selectedRootStockUri = Uri.fromFile(savedFile)
             appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
-            setProgressUi(10, "Checking slot & flashing patched_init_boot.img...")
+            setProgressUi(10, "Flashing ${savedFile.name} to init_boot...")
 
-            var currentSlot = ""
-            var isUserspace = ""
-            withContext(Dispatchers.IO) {
-                val slotResp = fastboot.sendCommand("getvar:current-slot", 5000)
-                val userspaceResp = fastboot.sendCommand("getvar:is-userspace", 5000)
-                currentSlot = slotResp.payload.trim().lowercase()
-                isUserspace = userspaceResp.payload.trim().lowercase()
-                runOnUiThread {
-                    appendLog("[ROOT] current-slot -> $slotResp | is-userspace -> $userspaceResp")
-                }
-            }
-
-            suspend fun flashToPart(partName: String): Boolean {
-                appendLog("[ROOT] Writing ${savedFile.name} -> $partName ...")
-                return withContext(Dispatchers.IO) {
-                    savedFile.inputStream().use { stream ->
-                        val r = fastboot.flashStream(partName, stream, savedFile.length()) { sent, total ->
-                            if (total > 0L) {
-                                val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
-                                runOnUiThread { setProgressUi(pct, "Flashing $partName ($pct%)") }
-                            }
+            val ok = withContext(Dispatchers.IO) {
+                savedFile.inputStream().use { stream ->
+                    val r = fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
+                        if (total > 0L) {
+                            val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
+                            runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
                         }
-                        runOnUiThread {
-                            appendLog("[ROOT] $partName -> success=${r.success}, detail=$r")
-                        }
-                        r.success
                     }
+                    runOnUiThread {
+                        appendLog("[ROOT] init_boot -> success=${r.success}, detail=$r")
+                    }
+                    r.success
                 }
-            }
-
-            val primarySlotPart = when (currentSlot) {
-                "b" -> "init_boot_b"
-                "a" -> "init_boot_a"
-                else -> "init_boot_a"
-            }
-
-            var ok = flashToPart(primarySlotPart)
-            if (!ok) {
-                ok = flashToPart("init_boot")
-            }
-            if (!ok) {
-                val altSlotPart = if (primarySlotPart == "init_boot_a") "init_boot_b" else "init_boot_a"
-                ok = flashToPart(altSlotPart)
             }
 
             if (ok) {
-                appendLog("[ROOT] Patched init_boot flashed in bootloader (userspace=$isUserspace). Rebooting device...")
+                appendLog("[ROOT] Patched init_boot flashed. Rebooting device...")
                 withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
                 setProgressUi(100, "init_boot flash complete")
                 appendLog("[ROOT] Standalone init_boot flash complete.")
             } else {
-                appendLog("[ROOT] Failed to flash ${savedFile.name} in bootloader across $primarySlotPart / init_boot.")
+                appendLog("[ROOT] Failed to flash ${savedFile.name} to init_boot.")
                 setProgressUi(0, "init_boot flash failed")
             }
         }
