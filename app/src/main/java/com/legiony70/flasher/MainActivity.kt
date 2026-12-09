@@ -273,7 +273,40 @@ class MainActivity : AppCompatActivity() {
                     selectedRootImageFile = activePatched
                     selectedRootStockUri = Uri.fromFile(activePatched)
                     tvRootImgPath.text = "Patched Ready: ${activePatched.name} (${activePatched.length() / 1024} KB)"
-                    appendLog("[ROOT] Standalone patch complete -> ${activePatched.absolutePath} (Queued for Start Flashing Firmware)")
+                    appendLog("[ROOT] Patch complete -> ${activePatched.absolutePath}")
+
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Patched init_boot Ready")
+                        .setMessage("Saved to: ${activePatched.absolutePath}\n\nChoose next action:")
+                        .setPositiveButton("Flash init_boot Only") { _, _ ->
+                            uiScope.launch {
+                                appendLog("[ROOT] Flashing ${activePatched.name} directly to init_boot...")
+                                val ok = withContext(Dispatchers.IO) {
+                                    activePatched.inputStream().use { stream ->
+                                        val r = fastboot.flashStream("init_boot", stream, activePatched.length()) { msg ->
+                                            runOnUiThread { appendLog(msg) }
+                                        }
+                                        r.success
+                                    }
+                                }
+                                if (ok) {
+                                    appendLog("[ROOT] init_boot flashed successfully. Sending reboot...")
+                                    withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
+                                    appendLog("[ROOT] Standalone init_boot flash complete.")
+                                } else {
+                                    appendLog("[ROOT] Failed to flash ${activePatched.name} to init_boot.")
+                                }
+                            }
+                        }
+                        .setNeutralButton("Patch Only (Do Not Flash)") { _, _ ->
+                            cbRootAfterFlash.isChecked = false
+                            appendLog("[ROOT] Patch-only mode: File kept at ${activePatched.absolutePath} without flashing or queuing.")
+                        }
+                        .setNegativeButton("Queue for Whole Firmware Flash") { _, _ ->
+                            cbRootAfterFlash.isChecked = true
+                            appendLog("[ROOT] Queued ${activePatched.name} for Post-Flash Root during START FLASHING FIRMWARE.")
+                        }
+                        .show()
                 } else {
                     appendLog("[ROOT] Patch failed: ${res.logText.lineSequence().lastOrNull { it.isNotBlank() } ?: "Unknown error"}")
                 }
