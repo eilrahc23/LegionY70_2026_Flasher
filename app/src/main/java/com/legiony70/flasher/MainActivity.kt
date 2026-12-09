@@ -39,6 +39,7 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -419,7 +420,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        try { uiScope.coroutineContext[kotlinx.coroutines.Job]?.cancelChildren() } catch (_: Exception) {}
+        try { uiScope.coroutineContext.cancelChildren() } catch (_: Exception) {}
         super.onDestroy()
         cancelDownloadFlag.set(true)
         setKeepAwake(false)
