@@ -107,7 +107,7 @@ fun buildPlan(
 
     fun emit(msg: String) {
         onLog(msg)
-        runCatching { logFile.appendText("$msg\n") }
+            runCatching { logFile.appendText(msg + "\n") }
     }
 
     emit("[LOG] Session log: ${logFile.absolutePath}")
