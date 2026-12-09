@@ -503,9 +503,15 @@ class MainActivity : AppCompatActivity() {
                 ok = flashToPart("init_boot_b")
             }
             if (!ok) {
-                appendLog("[ROOT] Rebooting to fastbootd to retry init_boot_a...")
-                withContext(Dispatchers.IO) { fastboot.sendCommand("reboot fastboot", 15000) }
+                appendLog("[ROOT] Rebooting to fastbootd (waiting 4s for USB re-enumeration)...")
+                withContext(Dispatchers.IO) {
+                    fastboot.sendCommand("reboot fastboot", 15000)
+                    kotlinx.coroutines.delay(4000L)
+                }
                 ok = flashToPart("init_boot_a")
+                if (!ok) {
+                    ok = flashToPart("init_boot")
+                }
             }
 
             if (ok) {
