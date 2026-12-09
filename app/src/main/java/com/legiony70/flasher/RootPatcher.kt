@@ -108,7 +108,8 @@ object RootPatcher {
             val patchedOut = File(workDir, "new-boot.img")
             if (shRes == 0 && patchedOut.exists() && patchedOut.length() > 0L) {
                 emit("Patched image ready via boot_patch.sh: ${patchedOut.absolutePath} (${patchedOut.length()} bytes)")
-                return PatchResult(true, patchedOut, log.toString())
+                val exported = exportToDownloadsToolkit(patchedOut, ::emit)
+                return PatchResult(true, exported, log.toString())
             } else {
                 emit("Error: boot_patch.sh failed (exit=$shRes) or new-boot.img missing.")
                 return PatchResult(false, null, log.toString())
@@ -134,7 +135,8 @@ object RootPatcher {
         }
 
         emit("Patched image ready: ${outputImg.absolutePath} (${outputImg.length()} bytes)")
-        return PatchResult(true, outputImg, log.toString())
+        val exported = exportToDownloadsToolkit(outputImg, ::emit)
+        return PatchResult(true, exported, log.toString())
     }
 
     private fun copyRootAssetsIfPresent(context: Context, destDir: File, onLine: (String) -> Unit) {
@@ -159,6 +161,24 @@ object RootPatcher {
             } catch (e: Exception) {
                 onLine("Skipped asset $name: ${e.message}")
             }
+        }
+    }
+
+
+    private fun exportToDownloadsToolkit(patchedFile: File, onLine: (String) -> Unit): File {
+        return try {
+            val dlDir = File(
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                "LegionY70_Toolkit"
+            )
+            if (!dlDir.exists()) dlDir.mkdirs()
+            val outTarget = File(dlDir, "patched_init_boot.img")
+            patchedFile.copyTo(outTarget, overwrite = true)
+            onLine("Exported patched image to: ${outTarget.absolutePath} (${outTarget.length()} bytes)")
+            outTarget
+        } catch (e: Exception) {
+            onLine("Warning: could not copy to Download/LegionY70_Toolkit (${e.message}), keeping ${patchedFile.absolutePath}")
+            patchedFile
         }
     }
 
