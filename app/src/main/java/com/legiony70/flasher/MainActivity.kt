@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        try { uiScope.cancel() } catch (_: Exception) {}
+        try { uiScope.coroutineContext[kotlinx.coroutines.Job]?.cancelChildren() } catch (_: Exception) {}
         super.onDestroy()
         cancelDownloadFlag.set(true)
         setKeepAwake(false)
