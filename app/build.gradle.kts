@@ -4,6 +4,11 @@ plugins {
 }
 
 android {
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     namespace = "com.legiony70.flasher"
     compileSdk = 35
 
@@ -11,8 +16,8 @@ android {
         applicationId = "com.legiony70.flasher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "2.9.14"
+        versionCode = 25
+        versionName = "2.9.16"
     }
 
     signingConfigs {

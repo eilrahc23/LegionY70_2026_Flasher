@@ -1103,7 +1103,20 @@ class MainActivity : AppCompatActivity() {
                         RootPatcher.TargetPartition.INIT_BOOT
                     }
                     val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
-                    val stockUri = selectedRootStockUri
+                    val autoStockUri: Uri? = selectedRootStockUri ?: withContext(Dispatchers.IO) {
+                        val candidateFile = File(rootDir, "${partName}.img")
+                        if (candidateFile.exists() && candidateFile.length() > 0L) {
+                            Uri.fromFile(candidateFile)
+                        } else {
+                            val entry = openFirmwareEntry("${partName}.img")
+                            if (entry != null) {
+                                val extractedStock = File(cacheDir, "auto_stock_${partName}.img")
+                                entry.first.use { inp -> extractedStock.outputStream().use { out -> inp.copyTo(out) } }
+                                if (extractedStock.exists() && extractedStock.length() > 0L) Uri.fromFile(extractedStock) else null
+                            } else null
+                        }
+                    }
+                    val stockUri = autoStockUri
                     val chosenRootImg: File? = if (stockUri != null) {
                         appendLog("[ROOT] Patching selected stock '$partName' image in-app via libmagiskboot...")
                         val patchRes = withContext(Dispatchers.IO) {
