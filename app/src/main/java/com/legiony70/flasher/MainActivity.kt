@@ -82,6 +82,18 @@ class MainActivity : AppCompatActivity() {
     private val pickRootImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedRootStockUri = uri
+        val copiedUriImg = File(cacheDir, "picked_stock_init_boot.img")
+        try {
+            contentResolver.openInputStream(uri)?.use { inp ->
+                copiedUriImg.outputStream().use { out -> inp.copyTo(out) }
+            }
+            if (copiedUriImg.exists() && copiedUriImg.length() > 0L) {
+                selectedRootImageFile = copiedUriImg
+                appendLog("[ROOT] Cached picked image (${copiedUriImg.length()} bytes) -> ${copiedUriImg.absolutePath}")
+            }
+        } catch (e: Exception) {
+            appendLog("[ROOT] URI copy warning: ${e.message}")
+        }
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             uiScope.launch {
                 val copied = withContext(Dispatchers.IO) {
@@ -221,7 +233,7 @@ class MainActivity : AppCompatActivity() {
             if (foundImgs.isNotEmpty()) {
                 val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
                 android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Select Stock / Patched Image")
+                    .setTitle("Select init_boot Image")
                     .setItems(labels) { _, which ->
                         if (which == foundImgs.size) {
                             pickRootImageLauncher.launch(arrayOf("*/*"))
