@@ -74,7 +74,7 @@ object RootPatcher {
         val bootPatchSh = File(workDir, "boot_patch.sh")
         val initBin = File(workDir, "magiskinit")
         if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
-            val scriptEnv = buildMap {
+            val envExtra = buildMap {
                 put("BOOTMODE", "false")
                 put("KEEPVERITY", if (keepVerity) "true" else "false")
                 put("KEEPFORCEENCRYPT", if (keepForceEncrypt) "true" else "false")
@@ -88,7 +88,7 @@ object RootPatcher {
             val shRes = runCmd(
                 cmd = listOf("/system/bin/sh", bootPatchSh.absolutePath, scriptStock.name),
                 workDir = workDir,
-                envExtra = scriptEnv,
+                envExtra = envExtra,
                 onLine = ::emit
             )
             val patchedOut = File(workDir, "new-boot.img")
