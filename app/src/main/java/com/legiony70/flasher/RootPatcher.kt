@@ -40,7 +40,7 @@ object RootPatcher {
             return PatchResult(false, null, log.toString())
         }
 
-        val workDir = File(context.cacheDir, "root_patch_${targetPartition.partitionName}").apply {
+        val workDir = File(context.codeCacheDir, "root_patch_${targetPartition.partitionName}").apply {
             deleteRecursively()
             mkdirs()
         }
@@ -80,6 +80,19 @@ object RootPatcher {
                 val stubApk = File(workDir, "stub.apk")
                 if (stubApk.exists()) put("STUBAPK", stubApk.absolutePath)
             }
+        workDir.listFiles()?.forEach { f ->
+            if (f.isFile) {
+                try { f.setExecutable(true, false) } catch (_: Exception) {}
+                if (f.name == "boot_patch.sh") {
+                    try {
+                        val rawSh = f.readText(Charsets.UTF_8)
+                        val fixedSh = rawSh.replace(Regex("[0-9]*>?/proc/self/fd/[A-Za-z0-9_/-]*"), "/dev/null")
+                            .replace("/proc/self/fd/", "/dev/null")
+                        f.writeText(fixedSh, Charsets.UTF_8)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
         val bootPatchSh = File(workDir, "boot_patch.sh")
         val initBin = File(workDir, "magiskinit")
         if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
