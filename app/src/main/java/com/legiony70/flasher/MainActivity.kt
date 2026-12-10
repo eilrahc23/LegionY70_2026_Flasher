@@ -181,17 +181,9 @@ class MainActivity : AppCompatActivity() {
         spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
         spFlashMode.setSelection(0)
         spFlashMode.isEnabled = false
-            appendLog(
-            )
-        }
         btnFlashInitBoot.setOnClickListener {
             flashSavedInitBootOnly()
         }
-
-            flashSavedInitBootOnly()
-            true
-        }
-
         uiScope.launch {
             try {
                 val sourceFile: File? = withContext(Dispatchers.IO) {
@@ -269,7 +261,6 @@ class MainActivity : AppCompatActivity() {
                     .show()
             } else {
             }
-        }
 
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -310,7 +301,6 @@ class MainActivity : AppCompatActivity() {
             appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")
             ensurePublicDownloadAccess {}
         }
-    }
 
     override fun onDestroy() {
         try { uiScope.coroutineContext.cancelChildren() } catch (_: Exception) {}
@@ -1248,32 +1238,6 @@ class MainActivity : AppCompatActivity() {
                 if (preArb.index >= 0) { ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp) }
                 val flashSteps = xml.steps.filter { step -> step.operation == "flash" && useFullStock }.toMutableList()
                 val flashSequence = xml.steps.toMutableList()
-                    } else {
-                    }
-                        if (candidateFile.exists() && candidateFile.length() > 0L) {
-                            Uri.fromFile(candidateFile)
-                        } else {
-                            if (entry != null) {
-                                entry.first.use { inp -> extractedStock.outputStream().use { out -> inp.copyTo(out) } }
-                                if (extractedStock.exists() && extractedStock.length() > 0L) Uri.fromFile(extractedStock) else null
-                            } else null
-                        }
-                    }
-                    val stockUri = autoStockUri
-                                context = this@MainActivity,
-                                stockImageUri = stockUri,
-                            )
-                        }
-                            return@launch
-                        }
-                        val stagedFile = withContext(Dispatchers.IO) {
-                            outImg.copyTo(dest, overwrite = true)
-                            dest
-                        }
-                        stagedFile
-                    } else {
-                    }
-
                 if (skipMd5) {
                     appendLog("[MD5] Skip MD5 Check is ENABLED (opt-in). Bypassing MD5 checksum verification.")
                     setProgressUi(20, "MD5 Skipped (Opt-in)")
@@ -1341,3 +1305,6 @@ class MainActivity : AppCompatActivity() {
                 setKeepAwake(false)
                 activeLogFile = null
                 btnStartFlash.isEnabled = true
+}
+}
+}
