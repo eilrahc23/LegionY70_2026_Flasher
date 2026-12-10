@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+        override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -216,34 +216,35 @@ class MainActivity : AppCompatActivity() {
             } finally {
             }
         }
-    }
-            val scanDirs = listOfNotNull(
-                localFirmwareDir,
-                FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity),
-                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-            ).distinct()
-            val foundImgs = scanDirs.flatMap { dir ->
-                dir.walkTopDown().maxDepth(5).filter {
-                    it.isFile &&
-                    it.extension.equals("img", ignoreCase = true)
-                }.toList()
-            }.distinctBy { it.absolutePath }.sortedBy { it.name }
-            if (foundImgs.isNotEmpty()) {
-                val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setItems(labels) { _, which ->
-                        if (which == foundImgs.size) {
-                        } else {
-                            val chosen = foundImgs[which]
-                            try {
-                                chosen.inputStream().use { inp -> cachedChosen.outputStream().use { out -> inp.copyTo(out) } }
-                            } catch (_: Exception) {
-                            }
+
+        // ✅ NASA LOOB NA NG onCreate!
+        val scanDirs = listOfNotNull(
+            localFirmwareDir,
+            FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity),
+            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        ).distinct()
+        val foundImgs = scanDirs.flatMap { dir ->
+            dir.walkTopDown().maxDepth(5).filter {
+                it.isFile &&
+                it.extension.equals("img", ignoreCase = true)
+            }.toList()
+        }.distinctBy { it.absolutePath }.sortedBy { it.name }
+        if (foundImgs.isNotEmpty()) {
+            val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setItems(labels) { _, which ->
+                    if (which == foundImgs.size) {
+                    } else {
+                        val chosen = foundImgs[which]
+                        try {
+                            chosen.inputStream().use { inp -> cachedChosen.outputStream().use { out -> inp.copyTo(out) } }
+                        } catch (_: Exception) {
                         }
                     }
-                    .show()
-            } else {
-            }
+                }
+                .show()
+        } else {
+        }
 
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -284,6 +285,8 @@ class MainActivity : AppCompatActivity() {
             appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")
             ensurePublicDownloadAccess {}
         }
+
+    } // ✅ TAMANG CLOSING BRACE NG onCreate — PINAKA-IBABA!
 
     override fun onDestroy() {
         try { uiScope.coroutineContext.cancelChildren() } catch (_: Exception) {}
