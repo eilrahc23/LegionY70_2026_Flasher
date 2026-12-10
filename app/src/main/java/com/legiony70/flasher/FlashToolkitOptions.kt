@@ -20,8 +20,6 @@ EQUAL("equal", "Equal (Same Build / Re-flash)"),
 DOWNGRADE("downgrade", "Downgrade / Rollback (Older Build / Lower ARB)")
 }
 
-enum class RootTargetPartition(val baseName: String) {
-INIT_BOOT("init_boot"),
 BOOT("boot")
 }
 
@@ -30,7 +28,6 @@ val partition: String,
 val file: File,
 val expectedMd5: String? = null,
 val isBootloaderOrGpt: Boolean = false,
-val isPostFlashRoot: Boolean = false
 )
 
 data class FlashToolkitOptions(
@@ -38,9 +35,6 @@ val flashMode: FlashMode = FlashMode.FLASH_ALL,
 val rollbackRelation: RollbackRelation = RollbackRelation.EQUAL,
 val allowBootloaderChangeOnRollback: Boolean = false,
 val skipMd5Check: Boolean = false,
-val rootAfterFlash: Boolean = false,
-val rootTargetPartition: RootTargetPartition = RootTargetPartition.INIT_BOOT,
-val rootImageFile: File? = null,
 val autoVisibleLogs: Boolean = true,
 val saveLogsToPublicDownloads: Boolean = true,
 val saveFirmwareToPublicDownloads: Boolean = true,
@@ -52,7 +46,6 @@ val steps: List<FlashPartitionStep>,
 val warnings: List<String>,
 val logFile: File?,
 val md5Skipped: Boolean,
-val rootQueued: Boolean
 )
 
 fun interface FastbootCommandRunner {
@@ -150,26 +143,15 @@ fun buildPlan(
         }
     }.toMutableList()
 
-    var rootQueued = false
-    if (options.rootAfterFlash) {
-        val rootImg = options.rootImageFile
-        require(rootImg != null && rootImg.exists()) {
-            "Root after Flash is enabled, but no valid patched init_boot.img or boot.img was selected."
         }
         val targetPartition = if (activeSlotSuffix == "a" || activeSlotSuffix == "b") {
-            "${options.rootTargetPartition.baseName}_$activeSlotSuffix"
         } else {
-            options.rootTargetPartition.baseName
         }
         plannedSteps += FlashPartitionStep(
             partition = targetPartition,
-            file = rootImg,
             expectedMd5 = null,
             isBootloaderOrGpt = false,
-            isPostFlashRoot = true
         )
-        rootQueued = true
-        emit("[ROOT] Queued patched ${rootImg.name} -> '$targetPartition' after main flash.")
     }
 
     return FlashPlanResult(
@@ -177,7 +159,6 @@ fun buildPlan(
         warnings = warnings,
         logFile = logFile,
         md5Skipped = options.skipMd5Check,
-        rootQueued = rootQueued
     )
 }
 
@@ -198,7 +179,6 @@ suspend fun executePlan(
     plan.steps.forEachIndexed { index, step ->
         coroutineContext.ensureActive()
         val stepNum = index + 1
-        val prefix = if (step.isPostFlashRoot) "ROOT" else "FLASH"
         val line = "[$prefix $stepNum/$total] ${step.partition} <-${step.file.name}"
         onLog(line)
         plan.logFile?.appendText("$line\n")

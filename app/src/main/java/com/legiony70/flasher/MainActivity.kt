@@ -74,42 +74,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnStartFlash: Button
     private lateinit var btnCancelTask: Button
     private lateinit var cbSkipMd5: CheckBox
-    private lateinit var cbRootAfterFlash: CheckBox
-    private lateinit var layoutRootOptions: View
-    private lateinit var spRootPartition: Spinner
-    private lateinit var btnPickRootImg: Button
-    private lateinit var btnPatchInitBoot: Button
     private lateinit var btnRebootFastbootd: Button
     private lateinit var btnFlashInitBoot: Button
-    private lateinit var tvRootImgPath: TextView
-    private var selectedRootImageFile: File? = null
-    private var selectedRootStockUri: Uri? = null
-    private val pickRootImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            selectedRootStockUri = uri
-        val copiedUriImg = File(cacheDir, "flash_init_boot_tmp.img")
         try {
             contentResolver.openInputStream(uri)?.use { inp ->
                 copiedUriImg.outputStream().use { out -> inp.copyTo(out) }
             }
-            if (copiedUriImg.exists() && copiedUriImg.length() > 0L) {
-                selectedRootImageFile = copiedUriImg
-                appendLog("[ROOT] Cached picked image (${copiedUriImg.length()} bytes) -> ${copiedUriImg.absolutePath}")
-            }
         } catch (e: Exception) {
-            appendLog("[ROOT] URI copy warning: ${e.message}")
         }
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             uiScope.launch {
                 val copied = withContext(Dispatchers.IO) {
                     try {
-                        val outFile = File(cacheDir, "post_flash_root.img")
                         contentResolver.openInputStream(uri)?.use { inp -> outFile.outputStream().use { out -> inp.copyTo(out) } }
                         if (outFile.exists() && outFile.length() > 0L) outFile else null
                     } catch (_: Exception) { null }
                 }
-                if (copied != null) { selectedRootImageFile = copied; tvRootImgPath.text = "Root Image: ${copied.name} (${copied.length() / 1024} KB)"; appendLog("[ROOT] Selected root image: ${copied.absolutePath}") }
-                else { appendLog("[ROOT] Failed to read selected .img file.") }
             }
         }
     }
@@ -194,70 +175,33 @@ class MainActivity : AppCompatActivity() {
         spCarrier.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, carriers)
 
         cbSkipMd5 = findViewById(R.id.cbSkipMd5)
-        cbRootAfterFlash = findViewById(R.id.cbRootAfterFlash)
-        layoutRootOptions = findViewById(R.id.layoutRootOptions)
-        spRootPartition = findViewById(R.id.spRootPartition)
-        btnPickRootImg = findViewById(R.id.btnPickRootImg)
-        btnPatchInitBoot = findViewById(R.id.btnPatchInitBoot)
         btnRebootFastbootd = findViewById(R.id.btnRebootFastbootd)
         btnFlashInitBoot = findViewById(R.id.btnFlashInitBoot)
-        tvRootImgPath = findViewById(R.id.tvRootImgPath)
 
         spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
         spFlashMode.setSelection(0)
         spFlashMode.isEnabled = false
-
-        spRootPartition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("init_boot (Android 13+/17 Only)"))
-        spRootPartition.isEnabled = false
-        spRootPartition.setSelection(0)
-
-        cbSkipMd5.setOnCheckedChangeListener { _, checked ->
-            if (checked) {
-                appendLog("[MD5] Skip MD5 Check enabled for this session (opt-in).")
-            } else {
-                appendLog("[MD5] MD5 checksum verification enabled.")
-            }
-        }
-
-        cbRootAfterFlash.setOnCheckedChangeListener { _, checked ->
-            layoutRootOptions.visibility = if (checked) View.VISIBLE else View.GONE
-            tvRootImgPath.visibility = if (checked) View.VISIBLE else View.GONE
             appendLog(
-                if (checked) "[ROOT] Post-flash root enabled (init_boot only). Select or auto-detect init_boot.img, then Patch or Start Flash."
-                else "[ROOT] Post-flash root disabled."
             )
         }
-
-        btnRebootFastbootd.setOnClickListener {
-            runSimpleFastboot("reboot-fastboot", "Reboot to fastbootd")
-        }
-
         btnFlashInitBoot.setOnClickListener {
             flashSavedInitBootOnly()
         }
 
-        btnPatchInitBoot.setOnLongClickListener {
             flashSavedInitBootOnly()
             true
         }
 
-        btnPatchInitBoot.setOnClickListener {
         uiScope.launch {
-            btnPatchInitBoot.isEnabled = false
             try {
-                val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
                 val sourceFile: File? = withContext(Dispatchers.IO) {
-                    val existing = selectedRootImageFile
                     if (existing != null && existing.exists() && existing.length() > 0L) {
                         existing
                     } else {
-                        val direct = File(rootDir, "init_boot.img")
                         if (direct.exists() && direct.length() > 0L) {
                             direct
                         } else {
-                            val entry = openFirmwareEntry("init_boot.img")
                             if (entry != null) {
-                                val outStock = File(cacheDir, "auto_stock_init_boot.img")
                                 entry.first.use { inp -> outStock.outputStream().use { out -> inp.copyTo(out) } }
                                 if (outStock.exists() && outStock.length() > 0L) outStock else null
                             } else null
@@ -265,15 +209,11 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 if (sourceFile == null) {
-                    appendLog("[ROOT] No init_boot.img found. Select init_boot.img or load firmware first.")
                     return@launch
                 }
-                appendLog("[ROOT] Patching ${sourceFile.name} (init_boot) with libmagiskboot.so...")
                 val res = withContext(Dispatchers.IO) {
-                    RootPatcher.patchBootImage(
                         context = this@MainActivity,
                         stockImageUri = Uri.fromFile(sourceFile),
-                        targetPartition = RootPatcher.TargetPartition.INIT_BOOT,
                         onLog = { msg -> runOnUiThread { appendLog(msg) } }
                     )
                 }
@@ -283,7 +223,6 @@ class MainActivity : AppCompatActivity() {
                         android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
                         "LegionY70_Toolkit"
                     ).apply { mkdirs() }
-                    val publicPatched = File(publicDir, "patched_init_boot.img")
                     withContext(Dispatchers.IO) {
                         try {
                             if (outFile.exists() && outFile.length() > 0L) {
@@ -291,29 +230,18 @@ class MainActivity : AppCompatActivity() {
                                     outFile.copyTo(publicPatched, overwrite = true)
                                 }
                             } else {
-                                appendLog("[ROOT] Warning: patched output missing before copy (${outFile.absolutePath})")
                             }
                         } catch (e: Exception) {
-                            appendLog("[ROOT] Warning copying patched file: ${e.message}")
                         }
                     }
                     val activePatched = if (publicPatched.exists() && publicPatched.length() > 0L) publicPatched else outFile
-                    selectedRootImageFile = activePatched
-                    selectedRootStockUri = Uri.fromFile(activePatched)
-                    tvRootImgPath.text = "Patched Ready: ${activePatched.name} (${activePatched.length() / 1024} KB)"
-                    appendLog("[ROOT] Patch complete -> ${activePatched.absolutePath}")
 
-                    cbRootAfterFlash.isChecked = false
-                    appendLog("[ROOT] Saved patched image only. Use 'Reboot Fastboot' then 'Flash init_boot' manually when ready.")
                 } else {
-                    appendLog("[ROOT] Patch failed: ${res.logText.lineSequence().lastOrNull { it.isNotBlank() } ?: "Unknown error"}")
                 }
             } finally {
-                btnPatchInitBoot.isEnabled = true
             }
         }
     }
-    btnPickRootImg.setOnClickListener {
             val scanDirs = listOfNotNull(
                 localFirmwareDir,
                 FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity),
@@ -323,34 +251,23 @@ class MainActivity : AppCompatActivity() {
                 dir.walkTopDown().maxDepth(5).filter {
                     it.isFile &&
                     it.extension.equals("img", ignoreCase = true) &&
-                    it.name.contains("init_boot", ignoreCase = true)
                 }.toList()
             }.distinctBy { it.absolutePath }.sortedBy { it.name }
             if (foundImgs.isNotEmpty()) {
                 val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
                 android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Select init_boot Image")
                     .setItems(labels) { _, which ->
                         if (which == foundImgs.size) {
-                            pickRootImageLauncher.launch(arrayOf("*/*"))
                         } else {
                             val chosen = foundImgs[which]
-                            val cachedChosen = File(cacheDir, "flash_init_boot_tmp.img")
                             try {
                                 chosen.inputStream().use { inp -> cachedChosen.outputStream().use { out -> inp.copyTo(out) } }
-                                selectedRootImageFile = cachedChosen
-                                selectedRootStockUri = Uri.fromFile(cachedChosen)
                             } catch (_: Exception) {
-                                selectedRootImageFile = chosen
-                                selectedRootStockUri = Uri.fromFile(chosen)
                             }
-                            tvRootImgPath.text = "Selected: ${chosen.name}"
-                            appendLog("[ROOT] Selected image: ${chosen.absolutePath}")
                         }
                     }
                     .show()
             } else {
-                pickRootImageLauncher.launch(arrayOf("*/*"))
             }
         }
 
@@ -378,10 +295,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnClearLog).setOnClickListener {
             tvConsole.text = ""
             setProgressUi(0, "Status: Idle")
-        }
-        btnCancelTask.setOnClickListener {
-            cancelDownloadFlag.set(true)
-            appendLog("[CANCEL] Cancelling active task...")
         }
         findViewById<Button>(R.id.btnOpenToolkitFolder).setOnClickListener { openToolkitFolder() }
         findViewById<Button>(R.id.btnCheckUpdates).setOnClickListener { checkForAppUpdates() }
@@ -441,24 +354,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun flashSavedInitBootOnly() {
         uiScope.launch {
-            val savedFile = selectedRootImageFile?.takeIf { it.exists() && it.length() > 0L }
                 ?: File(
                     android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                    "LegionY70_Toolkit/patched_init_boot.img"
                 ).takeIf { it.exists() && it.length() > 0L }
 
             if (savedFile == null) {
-                appendLog("[ROOT] No saved patched_init_boot.img found. Patch init_boot first.")
                 return@launch
             }
 
             val streamFile = withContext(Dispatchers.IO) {
-                val cached = File(cacheDir, "flash_init_boot_tmp.img")
                 if (savedFile.absolutePath == cached.absolutePath && cached.exists() && cached.length() > 0L) {
                     cached
                 } else {
                     try {
-                        val srcStream = selectedRootStockUri?.takeIf { it.scheme == "content" }?.let { contentResolver.openInputStream(it) }
                             ?: savedFile.inputStream()
                         srcStream.use { inp -> cached.outputStream().use { out -> inp.copyTo(out) } }
                         if (cached.exists() && cached.length() > 0L) cached else savedFile
@@ -467,35 +375,24 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            selectedRootImageFile = streamFile
-            appendLog("[ROOT] Direct standalone flash ready: ${streamFile.name} (${streamFile.length()} bytes)")
-            setProgressUi(10, "Flashing ${streamFile.name} to init_boot...")
             val ok = withContext(Dispatchers.IO) {
                 streamFile.inputStream().use { stream ->
                     val activeSlot = fastboot.sendCommand("getvar:current-slot").payload.trim().removePrefix("_")
                     val targetPart = if (activeSlot == "a" || activeSlot == "b") "init_boot_$activeSlot" else "init_boot_a"
-                    runOnUiThread { appendLog("[ROOT] Target partition resolved: $targetPart (slot=$activeSlot)") }
                     val r = fastboot.flashStream(targetPart, stream, streamFile.length()) { sent, total ->
                         if (total > 0L) {
                             val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
-                            runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
                         }
                     }
                     runOnUiThread {
-                        appendLog("[ROOT] init_boot -> success=${r.success}, detail=$r")
                     }
                     r.success
                 }
             }
 
             if (ok) {
-                appendLog("[ROOT] Patched init_boot flashed. Rebooting device...")
                 withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
-                setProgressUi(100, "init_boot flash complete")
-                appendLog("[ROOT] Standalone init_boot flash complete.")
             } else {
-                appendLog("[ROOT] Failed to flash ${savedFile.name} to init_boot.")
-                setProgressUi(0, "init_boot flash failed")
             }
         }
     }
@@ -864,13 +761,10 @@ class MainActivity : AppCompatActivity() {
         val isUserspace = Regex("(?im)is-userspace:\\s*yes").containsMatchIn(raw) ||
             raw.trim().equals("yes", ignoreCase = true)
         if (isUserspace) {
-            appendLog("[ROOT] Already in fastbootd (is-userspace: yes).")
             return true
         }
 
-        appendLog("[ROOT] Not in fastbootd yet (is-userspace=$raw). Sending reboot-fastboot...")
         val rb = withContext(Dispatchers.IO) { fastboot.sendCommand("reboot-fastboot", 10000) }
-        appendLog("[ROOT] reboot-fastboot -> success=${rb.success}, detail=${rb.fullOutput}")
 
         for (attempt in 1..15) {
             delay(1000L)
@@ -903,14 +797,12 @@ class MainActivity : AppCompatActivity() {
                     }
                     val vRaw = "${verify.payload}\n${verify.infoLines.joinToString("\n")}\n${verify.fullOutput}"
                     if (Regex("(?im)is-userspace:\\s*yes").containsMatchIn(vRaw)) {
-                        appendLog("[ROOT] Reconnected in fastbootd (attempt $attempt).")
                         return true
                     }
                 }
             }
         }
 
-        appendLog("[ROOT] Warning: fastbootd reconnect not confirmed after reboot-fastboot. Attempting init_boot flash anyway...")
         return true
     }
 
@@ -1344,8 +1236,6 @@ class MainActivity : AppCompatActivity() {
 
                 val useFullStock = true
                 val skipMd5 = cbSkipMd5.isChecked
-                val rootEnabled = false
-                val rootTarget = RootTargetPartition.INIT_BOOT
                 val carrierChoice = spCarrier.selectedItem.toString()
                 val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\\b").find(carrierChoice)?.groupValues?.get(1)
                 val fromMeta = ArbAndLogManager.getRomVersionMeta(devFp, devCid, devCarrier)
@@ -1359,78 +1249,41 @@ class MainActivity : AppCompatActivity() {
                 if (preArb.index >= 0) { ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp) }
                 val flashSteps = xml.steps.filter { step -> step.operation == "flash" && useFullStock }.toMutableList()
                 val flashSequence = xml.steps.toMutableList()
-                if (rootEnabled) {
-                    val partName = rootTarget.baseName
-                    val patchTarget = if (rootTarget == RootTargetPartition.BOOT) {
-                        RootPatcher.TargetPartition.BOOT
                     } else {
-                        RootPatcher.TargetPartition.INIT_BOOT
                     }
-                    val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
-                    val autoStockUri: Uri? = selectedRootStockUri ?: withContext(Dispatchers.IO) {
-                        val candidateFile = File(rootDir, "${partName}.img")
                         if (candidateFile.exists() && candidateFile.length() > 0L) {
                             Uri.fromFile(candidateFile)
                         } else {
-                            val entry = openFirmwareEntry("${partName}.img")
                             if (entry != null) {
-                                val extractedStock = File(cacheDir, "auto_stock_${partName}.img")
                                 entry.first.use { inp -> extractedStock.outputStream().use { out -> inp.copyTo(out) } }
                                 if (extractedStock.exists() && extractedStock.length() > 0L) Uri.fromFile(extractedStock) else null
                             } else null
                         }
                     }
                     val stockUri = autoStockUri
-                    val chosenRootImg: File? = if (stockUri != null) {
-                        appendLog("[ROOT] Patching selected stock '$partName' image in-app via libmagiskboot...")
-                        val patchRes = withContext(Dispatchers.IO) {
-                            RootPatcher.patchBootImage(
                                 context = this@MainActivity,
                                 stockImageUri = stockUri,
-                                targetPartition = patchTarget,
-                                onLog = { line -> runOnUiThread { appendLog("[ROOT] $line") } }
                             )
                         }
-                        val outImg = patchRes.outputImg
-                        if (!patchRes.success || outImg == null || !outImg.exists() || outImg.length() == 0L) {
-                            appendLog("[BLOCKED] In-app root patching failed for '$partName'.")
                             return@launch
                         }
                         val stagedFile = withContext(Dispatchers.IO) {
-                            rootDir.mkdirs()
-                            val dest = File(rootDir, "patched_${partName}.img")
                             outImg.copyTo(dest, overwrite = true)
                             dest
                         }
-                        selectedRootImageFile = stagedFile
                         stagedFile
                     } else {
-                        selectedRootImageFile ?: listOf(
-                            "patched_${partName}.img",
-                            "${partName}_patched.img",
-                            "magisk_${partName}.img",
-                            "kernelsu_${partName}.img"
-                        ).map { File(rootDir, it) }.firstOrNull { it.exists() && it.length() > 0L }
                     }
 
-                    if (chosenRootImg != null && chosenRootImg.exists()) {
                         val templateStep = xml.steps.firstOrNull { it.operation == "flash" } ?: xml.steps.first()
-                        val rootStep = templateStep.copy(
                             operation = "flash",
-                            partition = partName,
-                            filename = chosenRootImg.name,
                             md5 = ""
                         )
-                        flashSteps += rootStep
                         val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
                         if (rebootIdx >= 0) {
-                            flashSequence.add(rebootIdx, rootStep)
                         } else {
-                            flashSequence.add(rootStep)
                         }
-                        appendLog("[ROOT] Queued post-flash root on '$partName' using ${chosenRootImg.absolutePath}")
                     } else {
-                        appendLog("[ROOT] Enabled for '$partName', but no stock/patched .img selected/found yet; skipping root flash step.")
                     }
                 }
                 if (skipMd5) {
@@ -1440,7 +1293,6 @@ class MainActivity : AppCompatActivity() {
                     appendLog("=== VERIFYING MD5 INTEGRITY ===")
                     setProgressUi(5, "Verifying MD5...")
                     for ((idx, step) in flashSteps.withIndex()) {
-                        if (step.partition in listOf(RootTargetPartition.INIT_BOOT.baseName, RootTargetPartition.BOOT.baseName) && step.md5.isBlank()) { continue }
                         if (step.md5.isBlank()) { appendLog("[BLOCKED] No MD5 hash in XML for ${step.filename}"); return@launch }
                         val actualMd5 = withContext(Dispatchers.IO) { val entry = openFirmwareEntry(step.filename) ?: return@withContext null; entry.first.use { ArbAndLogManager.computeMd5(it) } }
                         if (actualMd5 == null) { appendLog("[BLOCKED] Missing file: ${step.filename}"); return@launch }
@@ -1451,20 +1303,12 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // Flashing Loop
-                if (rootEnabled && selectedRootImageFile != null && selectedRootImageFile!!.exists()) {
-                    val partName = rootTarget.baseName
-                    val rootImgFile = selectedRootImageFile!!
-                    val alreadyQueued = flashSequence.any { it.operation == "flash" && it.partition == partName && it.filename == rootImgFile.name }
                     if (!alreadyQueued) {
                         val templateStep = flashSequence.firstOrNull { it.operation == "flash" } ?: flashSequence.first()
-                        val rootStep = templateStep.copy(
                             operation = "flash",
-                            partition = partName,
-                            filename = rootImgFile.name,
                             md5 = ""
                         )
                         val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
-                        if (rebootIdx >= 0) flashSequence.add(rebootIdx, rootStep) else flashSequence.add(rootStep)
                     }
                 }
                 appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
@@ -1504,24 +1348,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                if (rootEnabled) {
-                val partName = rootTarget.baseName
-                val autoImg = if (selectedRootImageFile == null) {
-                    val rootDir = localFirmwareDir ?: FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity)
-                    listOf("patched_${partName}.img", "${partName}_patched.img", "magisk_${partName}.img", "kernelsu_${partName}.img")
-                        .map { File(rootDir, it) }
                         .firstOrNull { it.exists() && it.length() > 0L }
                 } else null
-                val chosenRootImg = selectedRootImageFile ?: autoImg
-                if (chosenRootImg != null && chosenRootImg.exists()) {
-                    appendLog("[ROOT] Flashing post-flash root image (${chosenRootImg.name}) to '$partName'...")
-                    val rootRes = withContext(Dispatchers.IO) {
-                        chosenRootImg.inputStream().use { stream ->
-                            fastboot.flashStream(partName, stream, chosenRootImg.length())
                         }
                     }
-                    if (rootRes.success) appendLog("[OKAY] Post-flash root flashed to '$partName'.")
-                    else appendLog("[FAILED] Post-flash root on '$partName' -> ${rootRes.fullOutput}")
                 }
             }
 
