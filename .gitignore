@@ -32,4 +32,6 @@ local.properties
 
 # Logs & temporary workspace folders
 *.log
-work_*/
+work_*/gradle/
+gradlew
+gradlew.bat

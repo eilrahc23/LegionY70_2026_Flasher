@@ -76,7 +76,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cbSkipMd5: CheckBox
     private lateinit var btnRebootFastbootd: Button
     private lateinit var btnFlashInitBoot: Button
-    }
 
     private var firmwareTreeUri: Uri? = null
     private var localFirmwareDir: File? = null
