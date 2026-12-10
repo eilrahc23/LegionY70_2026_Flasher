@@ -39,3 +39,31 @@ jobs:
           echo "KEY_ALIAS=${{ secrets.RELEASE_KEY_ALIAS }}" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=${{ secrets.RELEASE_KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
+      - name: Read App Version
+        id: appver
+        run: |
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Detected versionName: $VER"
+
+      - name: Build Release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Package APK
+        run: |
+          mkdir -p dist
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No release APK found!"
+            exit 1
+          fi
+          cp "$APK_PATH" dist/Legion_Y70_Flasher.apk
+          ls -lh dist/Legion_Y70_Flasher.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.appver.outputs.version }}
+          name: Legion Y70 (2026) Fastboot Toolkit v${{ steps.appver.outputs.version }}
+          files: dist/Legion_Y70_Flasher.apk
+          generate_release_notes: true
