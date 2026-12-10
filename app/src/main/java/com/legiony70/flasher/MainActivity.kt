@@ -76,23 +76,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cbSkipMd5: CheckBox
     private lateinit var btnRebootFastbootd: Button
     private lateinit var btnFlashInitBoot: Button
-        if (uri != null) {
-        try {
-            contentResolver.openInputStream(uri)?.use { inp ->
-                copiedUriImg.outputStream().use { out -> inp.copyTo(out) }
-            }
-        } catch (e: Exception) {
-        }
-            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            uiScope.launch {
-                val copied = withContext(Dispatchers.IO) {
-                    try {
-                        contentResolver.openInputStream(uri)?.use { inp -> outFile.outputStream().use { out -> inp.copyTo(out) } }
-                        if (outFile.exists() && outFile.length() > 0L) outFile else null
-                    } catch (_: Exception) { null }
-                }
-            }
-        }
     }
 
     private var firmwareTreeUri: Uri? = null
@@ -1305,6 +1288,7 @@ class MainActivity : AppCompatActivity() {
                 setKeepAwake(false)
                 activeLogFile = null
                 btnStartFlash.isEnabled = true
+}
 }
 }
 }
