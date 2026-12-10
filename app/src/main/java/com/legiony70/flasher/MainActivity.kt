@@ -301,7 +301,8 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("Saved to: ${activePatched.absolutePath}\n\nChoose next action:")
                         .setPositiveButton("Flash init_boot Only") { _, _ ->
                             uiScope.launch {
-                                appendLog("[ROOT] Flashing ${activePatched.name} directly to init_boot...")
+                                ensureFastbootdForInitBoot()
+                                  appendLog("[ROOT] Flashing ${activePatched.name} directly to init_boot...")
                                 val resp = withContext(Dispatchers.IO) {
                                     activePatched.inputStream().use { stream ->
                                         fastboot.flashStream("init_boot", stream, activePatched.length()) { sent, total ->
@@ -318,7 +319,7 @@ class MainActivity : AppCompatActivity() {
                                     withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
                                     appendLog("[ROOT] Standalone init_boot flash complete.")
                                 } else {
-                                    appendLog("[ROOT] Failed to flash ${activePatched.name} to init_boot.")
+                                    appendLog("[ROOT] Failed to flash ${activePatched.name} to init_boot (status=${resp.status}, detail=${resp.payload}, info=${resp.infoLines}).")
                                 }
                             }
                         }
@@ -476,6 +477,7 @@ class MainActivity : AppCompatActivity() {
             selectedRootStockUri = Uri.fromFile(savedFile)
             appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
             setProgressUi(10, "Flashing ${savedFile.name} to init_boot...")
+            ensureFastbootdForInitBoot()
 
             val ok = withContext(Dispatchers.IO) {
                 savedFile.inputStream().use { stream ->
@@ -859,6 +861,63 @@ class MainActivity : AppCompatActivity() {
             val res = withContext(Dispatchers.IO) { fastboot.sendCommand(cmd) }
             appendLog(if (res.success) "[OKAY] ${res.fullOutput}" else "[FAILED] ${res.fullOutput}")
         }
+    }
+
+
+    private suspend fun ensureFastbootdForInitBoot(): Boolean {
+        val check = withContext(Dispatchers.IO) { fastboot.sendCommand("getvar:is-userspace", 5000) }
+        val raw = "${check.payload}\n${check.infoLines.joinToString("\n")}\n${check.fullOutput}"
+        val isUserspace = Regex("(?im)is-userspace:\\s*yes").containsMatchIn(raw) ||
+            raw.trim().equals("yes", ignoreCase = true)
+        if (isUserspace) {
+            appendLog("[ROOT] Already in fastbootd (is-userspace: yes).")
+            return true
+        }
+
+        appendLog("[ROOT] Not in fastbootd yet (is-userspace=$raw). Sending reboot-fastboot...")
+        val rb = withContext(Dispatchers.IO) { fastboot.sendCommand("reboot-fastboot", 10000) }
+        appendLog("[ROOT] reboot-fastboot -> success=${rb.success}, detail=${rb.fullOutput}")
+
+        for (attempt in 1..15) {
+            delay(1000L)
+            val dev = usbManager.deviceList.values.firstOrNull { d ->
+                (0 until d.interfaceCount).any { idx ->
+                    val intf = d.getInterface(idx)
+                    intf.interfaceClass == 0xFF && intf.interfaceSubclass == 0x42
+                }
+            } ?: usbManager.deviceList.values.firstOrNull()
+
+            if (dev != null) {
+                var connected = false
+                withContext(Dispatchers.Main) {
+                    if (usbManager.hasPermission(dev)) {
+                        connectDevice(dev)
+                        connected = fastboot.isConnected
+                    } else {
+                        val pi = PendingIntent.getBroadcast(
+                            this@MainActivity,
+                            0,
+                            Intent(ACTION_USB_PERMISSION),
+                            PendingIntent.FLAG_MUTABLE
+                        )
+                        usbManager.requestPermission(dev, pi)
+                    }
+                }
+                if (connected) {
+                    val verify = withContext(Dispatchers.IO) {
+                        fastboot.sendCommand("getvar:is-userspace", 5000)
+                    }
+                    val vRaw = "${verify.payload}\n${verify.infoLines.joinToString("\n")}\n${verify.fullOutput}"
+                    if (Regex("(?im)is-userspace:\\s*yes").containsMatchIn(vRaw)) {
+                        appendLog("[ROOT] Reconnected in fastbootd (attempt $attempt).")
+                        return true
+                    }
+                }
+            }
+        }
+
+        appendLog("[ROOT] Warning: fastbootd reconnect not confirmed after reboot-fastboot. Attempting init_boot flash anyway...")
+        return true
     }
 
     private fun checkDeviceInfo() {
