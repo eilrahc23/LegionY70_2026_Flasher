@@ -148,7 +148,6 @@ fun buildPlan(
         } else {
         }
         plannedSteps += FlashPartitionStep(
-            partition = targetPartition,
             expectedMd5 = null,
             isBootloaderOrGpt = false,
         )

@@ -378,7 +378,6 @@ class MainActivity : AppCompatActivity() {
             val ok = withContext(Dispatchers.IO) {
                 streamFile.inputStream().use { stream ->
                     val activeSlot = fastboot.sendCommand("getvar:current-slot").payload.trim().removePrefix("_")
-                    val targetPart = if (activeSlot == "a" || activeSlot == "b") "init_boot_$activeSlot" else "init_boot_a"
                     val r = fastboot.flashStream(targetPart, stream, streamFile.length()) { sent, total ->
                         if (total > 0L) {
                             val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
@@ -1276,8 +1275,6 @@ class MainActivity : AppCompatActivity() {
                     }
 
                         val templateStep = xml.steps.firstOrNull { it.operation == "flash" } ?: xml.steps.first()
-                            operation = "flash",
-                            md5 = ""
                         )
                         val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
                         if (rebootIdx >= 0) {
@@ -1305,8 +1302,6 @@ class MainActivity : AppCompatActivity() {
                 // Flashing Loop
                     if (!alreadyQueued) {
                         val templateStep = flashSequence.firstOrNull { it.operation == "flash" } ?: flashSequence.first()
-                            operation = "flash",
-                            md5 = ""
                         )
                         val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
                     }

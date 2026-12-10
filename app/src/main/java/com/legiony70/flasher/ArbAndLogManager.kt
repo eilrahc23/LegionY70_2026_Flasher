@@ -203,10 +203,6 @@ object ArbAndLogManager {
                     "step" -> {
                         steps.add(
                             FlashStep(
-                                operation = parser.getAttributeValue(null, "operation") ?: "",
-                                partition = parser.getAttributeValue(null, "partition") ?: "",
-                                filename = parser.getAttributeValue(null, "filename") ?: "",
-                                md5 = parser.getAttributeValue(null, "MD5") ?: "",
                                 varCmd = parser.getAttributeValue(null, "var") ?: ""
                             )
                         )
