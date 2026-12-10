@@ -20,12 +20,6 @@ data class FlashOptionsState(
 object AllFlashOptionsHelper {
     fun shouldShowRollbackWarning(state: FlashOptionsState): Boolean =
         state.rollbackRelation == RollbackRelation.DOWNGRADE || state.flashMode == FlashMode.FLASH_ALL
-
-        if (state.activeSlot == "a" || state.activeSlot == "b") {
-        } else {
-        }
-
-
     fun toToolkitOptions(state: FlashOptionsState): FlashToolkitOptions =
         FlashToolkitOptions(
             flashMode = state.flashMode,
