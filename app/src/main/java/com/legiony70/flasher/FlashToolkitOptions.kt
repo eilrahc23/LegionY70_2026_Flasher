@@ -160,3 +160,4 @@ private fun computeMd5Hex(file: File): String {
     }
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
+}

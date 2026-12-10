@@ -167,38 +167,6 @@ class MainActivity : AppCompatActivity() {
             flashSavedInitBootOnly()
         }
 
-            } finally {
-            }
-        }
-
-        // ✅ NASA LOOB NA NG onCreate!
-        val scanDirs = listOfNotNull(
-            localFirmwareDir,
-            FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity),
-            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-        ).distinct()
-        val foundImgs = scanDirs.flatMap { dir ->
-            dir.walkTopDown().maxDepth(5).filter {
-                it.isFile &&
-                it.extension.equals("img", ignoreCase = true)
-            }.toList()
-        }.distinctBy { it.absolutePath }.sortedBy { it.name }
-        if (foundImgs.isNotEmpty()) {
-            val labels = (foundImgs.map { "${it.name} (${it.parentFile?.name ?: ""})" } + "Browse with System Picker...").toTypedArray()
-            android.app.AlertDialog.Builder(this@MainActivity)
-                .setItems(labels) { _, which ->
-                    if (which == foundImgs.size) {
-                    } else {
-                        val chosen = foundImgs[which]
-                        try {
-                            chosen.inputStream().use { inp -> cachedChosen.outputStream().use { out -> inp.copyTo(out) } }
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-                .show()
-        } else {
-        }
 
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
