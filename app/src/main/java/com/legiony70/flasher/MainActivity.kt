@@ -297,42 +297,8 @@ class MainActivity : AppCompatActivity() {
                     tvRootImgPath.text = "Patched Ready: ${activePatched.name} (${activePatched.length() / 1024} KB)"
                     appendLog("[ROOT] Patch complete -> ${activePatched.absolutePath}")
 
-                    android.app.AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Patched init_boot Ready")
-                        .setMessage("Saved to: ${activePatched.absolutePath}\n\nChoose next action:")
-                        .setPositiveButton("Flash init_boot Only") { _, _ ->
-                            uiScope.launch {
-                                ensureFastbootdForInitBoot()
-                                  appendLog("[ROOT] Flashing ${activePatched.name} directly to init_boot...")
-                                val resp = withContext(Dispatchers.IO) {
-                                    activePatched.inputStream().use { stream ->
-                                        fastboot.flashStream("init_boot", stream, activePatched.length()) { sent, total ->
-                                            if (total > 0L) {
-                                                val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
-                                                runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
-                                            }
-                                        }
-                                    }
-                                }
-                                val ok = resp.success
-                                if (ok) {
-                                    appendLog("[ROOT] init_boot flashed successfully. Sending reboot...")
-                                    withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
-                                    appendLog("[ROOT] Standalone init_boot flash complete.")
-                                } else {
-                                    appendLog("[ROOT] Failed to flash ${activePatched.name} to init_boot (status=${resp.status}, detail=${resp.payload}, info=${resp.infoLines}).")
-                                }
-                            }
-                        }
-                        .setNeutralButton("Patch Only (Do Not Flash)") { _, _ ->
-                            cbRootAfterFlash.isChecked = false
-                            appendLog("[ROOT] Patch-only mode: File kept at ${activePatched.absolutePath} without flashing or queuing.")
-                        }
-                        .setNegativeButton("Queue for Whole Firmware Flash") { _, _ ->
-                            cbRootAfterFlash.isChecked = true
-                            appendLog("[ROOT] Queued ${activePatched.name} for Post-Flash Root during START FLASHING FIRMWARE.")
-                        }
-                        .show()
+                    cbRootAfterFlash.isChecked = false
+                    appendLog("[ROOT] Saved patched image only. Use 'Reboot Fastboot' then 'Flash init_boot' manually when ready.")
                 } else {
                     appendLog("[ROOT] Patch failed: ${res.logText.lineSequence().lastOrNull { it.isNotBlank() } ?: "Unknown error"}")
                 }
@@ -1351,7 +1317,7 @@ class MainActivity : AppCompatActivity() {
 
                 val useFullStock = true
                 val skipMd5 = cbSkipMd5.isChecked
-                val rootEnabled = cbRootAfterFlash.isChecked
+                val rootEnabled = false
                 val rootTarget = RootTargetPartition.INIT_BOOT
                 val carrierChoice = spCarrier.selectedItem.toString()
                 val targetCarrier = Regex("^(retcn|retail|reteu|retin|teleu)\\b").find(carrierChoice)?.groupValues?.get(1)
