@@ -141,7 +141,13 @@ fun buildPlan(
         }
     }.toMutableList()
 
-        }
+    return FlashPlanResult(
+        steps = plannedSteps,
+        warnings = emptyList(),
+        logFile = null,
+        md5Skipped = false
+    )
+}
 private fun computeMd5Hex(file: File): String {
     val digest = MessageDigest.getInstance("MD5")
     file.inputStream().use { input ->

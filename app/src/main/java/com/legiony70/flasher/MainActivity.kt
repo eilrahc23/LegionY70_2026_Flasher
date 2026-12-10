@@ -167,52 +167,6 @@ class MainActivity : AppCompatActivity() {
             flashSavedInitBootOnly()
         }
 
-        uiScope.launch {
-            try {
-                val sourceFile: File? = withContext(Dispatchers.IO) {
-                    if (existing != null && existing.exists() && existing.length() > 0L) {
-                        existing
-                    } else {
-                        if (direct.exists() && direct.length() > 0L) {
-                            direct
-                        } else {
-                            if (entry != null) {
-                                entry.first.use { inp -> outStock.outputStream().use { out -> inp.copyTo(out) } }
-                                if (outStock.exists() && outStock.length() > 0L) outStock else null
-                            } else null
-                        }
-                    }
-                }
-                if (sourceFile == null) {
-                    return@launch
-                }
-                val res = withContext(Dispatchers.IO) {
-                        context = this@MainActivity,
-                        stockImageUri = Uri.fromFile(sourceFile),
-                        onLog = { msg -> runOnUiThread { appendLog(msg) } }
-                    )
-                }
-                val outFile = res.outputImg
-                if (res.success && outFile != null && outFile.exists()) {
-                    val publicDir = File(
-                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                        "LegionY70_Toolkit"
-                    ).apply { mkdirs() }
-                    withContext(Dispatchers.IO) {
-                        try {
-                            if (outFile.exists() && outFile.length() > 0L) {
-                                if (outFile.canonicalPath != publicPatched.canonicalPath) {
-                                    outFile.copyTo(publicPatched, overwrite = true)
-                                }
-                            } else {
-                            }
-                        } catch (e: Exception) {
-                        }
-                    }
-                    val activePatched = if (publicPatched.exists() && publicPatched.length() > 0L) publicPatched else outFile
-
-                } else {
-                }
             } finally {
             }
         }
