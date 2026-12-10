@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
     private val pickRootImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedRootStockUri = uri
-        val copiedUriImg = File(cacheDir, "picked_stock_init_boot.img")
+        val copiedUriImg = File(cacheDir, "flash_init_boot_tmp.img")
         try {
             contentResolver.openInputStream(uri)?.use { inp ->
                 copiedUriImg.outputStream().use { out -> inp.copyTo(out) }
@@ -450,7 +450,7 @@ class MainActivity : AppCompatActivity() {
             appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
             setProgressUi(10, "Flashing ${savedFile.name} to init_boot...")
 val ok = withContext(Dispatchers.IO) {
-                savedFile.inputStream().use { stream ->
+                ((selectedRootStockUri?.let { contentResolver.openInputStream(it) } ?: run { val tmp = File(cacheDir, "flash_init_boot_tmp.img"); if (savedFile.exists() && savedFile.canRead()) savedFile.inputStream() else tmp.inputStream() })).use { stream ->
                     val r = fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
                         if (total > 0L) {
                             val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)

@@ -263,7 +263,7 @@
                             android:text="Flash init_boot"
                             android:backgroundTint="#383A44"
                             android:textColor="#FFFFFF"
-                            android:textSize="13sp"
+                            android:textSize=\"11sp\"
                             android:textAllCaps="false" />
                     </LinearLayout>
                 </LinearLayout>
@@ -301,28 +301,9 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btnCheckDevice"
-                        android:layout_width="0dp"
-                        android:layout_height="50dp"
-                        android:layout_weight="1"
-                        android:text="Check Device / BL"
-                        android:backgroundTint="#383A44"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:textAllCaps="false" />
+                    <Button android:id="@+id/btnCheckDevice" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:paddingHorizontal="4dp" android:text="Check Device / BL" android:backgroundTint="#383A44" android:textColor="#FFFFFF" android:textSize="13sp" android:textAllCaps="false" />
 
-                    <Button
-                        android:id="@+id/btnFixFb"
-                        android:layout_width="0dp"
-                        android:layout_height="50dp"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        android:text="Fix Fastboot Stuck"
-                        android:backgroundTint="#383A44"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:textAllCaps="false" />
+                    <Button android:id="@+id/btnFixFb" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end" android:paddingHorizontal="4dp" android:text="Fix Fastboot Stuck" android:backgroundTint="#383A44" android:textColor="#FFFFFF" android:textSize="13sp" android:textAllCaps="false" />
                 </LinearLayout>
 
                 <LinearLayout
