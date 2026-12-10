@@ -145,7 +145,7 @@ class FastbootUsbEngine(private val usbManager: UsbManager) {
         val out = epOut ?: return FastbootResponse(false, "FAIL", "Missing OUT endpoint", emptyList())
 
         val sizeHex = String.format("%08x", fileSize)
-        val dlInit = sendCommand("download:$sizeHex", 30000)
+        val dlInit = sendCommand("download:$sizeHex", 10000)
         if (!dlInit.success || dlInit.status != "DATA") {
             return FastbootResponse(false, "FAIL", "download init failed: ${dlInit.fullOutput}", dlInit.infoLines)
         }
@@ -159,7 +159,7 @@ class FastbootUsbEngine(private val usbManager: UsbManager) {
             var offset = 0
             while (offset < read) {
                 val slice = if (offset == 0 && read == chunkBuf.size) chunkBuf else chunkBuf.copyOfRange(offset, read)
-                val written = conn.bulkTransfer(out, slice, slice.size, 30000)
+                val written = conn.bulkTransfer(out, slice, slice.size, 10000)
                 if (written <= 0) {
                     return FastbootResponse(false, "FAIL", "USB transfer stalled at $totalSent/$fileSize bytes", emptyList())
                 }
@@ -169,11 +169,11 @@ class FastbootUsbEngine(private val usbManager: UsbManager) {
             onChunkProgress?.invoke(totalSent, fileSize)
         }
 
-        val dlDone = readResponse(60000)
+        val dlDone = readResponse(20000)
         if (!dlDone.success) {
             return FastbootResponse(false, "FAIL", "download finalize failed: ${dlDone.fullOutput}", dlDone.infoLines)
         }
 
-        return sendCommand("flash:$partition", 180000)
+        return sendCommand("flash:$partition", 45000)
     }
 }

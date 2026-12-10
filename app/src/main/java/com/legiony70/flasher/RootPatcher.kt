@@ -2,8 +2,10 @@ package com.legiony70.flasher
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 object RootPatcher {
 
@@ -17,6 +19,29 @@ object RootPatcher {
         val outputImg: File?,
         val logText: String
     )
+
+    private fun isPrePatchedName(name: String): Boolean {
+        val low = name.lowercase(Locale.ROOT)
+        return low.contains("sukisu") ||
+            low.contains("kernelsu") ||
+            low.contains("ksu") ||
+            low.contains("patched") ||
+            low.contains("magisk")
+    }
+
+    private fun resolveDisplayName(context: Context, uri: Uri): String {
+        if (uri.scheme == "file") {
+            return File(uri.path ?: "").name
+        }
+        return try {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+            } ?: (uri.lastPathSegment ?: "selected_image.img")
+        } catch (_: Exception) {
+            uri.lastPathSegment ?: "selected_image.img"
+        }
+    }
 
     fun patchBootImage(
         context: Context,
@@ -32,19 +57,12 @@ object RootPatcher {
             onLog?.invoke(line)
         }
 
-        val nativeLibDir = File(context.applicationInfo.nativeLibraryDir)
-        val magiskBoot = File(nativeLibDir, "libmagiskboot.so")
-        if (!magiskBoot.exists()) {
-            val msg = "Error: libmagiskboot.so not found in ${nativeLibDir.absolutePath}"
-            emit(msg)
-            return PatchResult(false, null, log.toString())
-        }
-
         val workDir = File(context.codeCacheDir, "root_patch_${targetPartition.partitionName}").apply {
             deleteRecursively()
             mkdirs()
         }
 
+        val sourceName = resolveDisplayName(context, stockImageUri)
         val stockImg = File(workDir, "stock_${targetPartition.partitionName}.img")
         try {
             context.contentResolver.openInputStream(stockImageUri)?.use { input ->
@@ -52,11 +70,33 @@ object RootPatcher {
                     input.copyTo(output)
                 }
             } ?: run {
-                emit("Error: Unable to open selected stock image URI.")
+                emit("Error: Unable to open selected image URI.")
                 return PatchResult(false, null, log.toString())
             }
         } catch (e: Exception) {
-            emit("Error copying stock image: ${e.message}")
+            emit("Error copying image: ${e.message}")
+            return PatchResult(false, null, log.toString())
+        }
+
+        if (!stockImg.exists() || stockImg.length() == 0L) {
+            emit("Error: Selected image is empty.")
+            return PatchResult(false, null, log.toString())
+        }
+
+        // Kung pre-patched / SukiSU image na ang pinili, huwag nang i-repack ulit para hindi ma-corrupt
+        if (isPrePatchedName(sourceName)) {
+            emit("[SukiSU/Pre-Patched] Detected pre-patched image '$sourceName' (${stockImg.length()} bytes). Staging directly without re-packing.")
+            val stagedDirect = File(workDir, "patched_${targetPartition.partitionName}.img")
+            stockImg.copyTo(stagedDirect, overwrite = true)
+            val exported = exportToDownloadsToolkit(stagedDirect, targetPartition, ::emit)
+            return PatchResult(true, exported, log.toString())
+        }
+
+        val nativeLibDir = File(context.applicationInfo.nativeLibraryDir)
+        val magiskBoot = File(nativeLibDir, "libmagiskboot.so")
+        if (!magiskBoot.exists()) {
+            val msg = "Error: libmagiskboot.so not found in ${nativeLibDir.absolutePath}"
+            emit(msg)
             return PatchResult(false, null, log.toString())
         }
 
@@ -72,21 +112,23 @@ object RootPatcher {
         }
 
         val envExtra = buildMap {
-                put("BOOTMODE", "false")
-                put("KEEPVERITY", if (keepVerity) "true" else "false")
-                put("KEEPFORCEENCRYPT", if (keepForceEncrypt) "true" else "false")
-                put("PATCHVBMETAFLAG", "false")
-                put("PATH", "/system/bin:/sbin:${workDir.absolutePath}")
-                val stubApk = File(workDir, "stub.apk")
-                if (stubApk.exists()) put("STUBAPK", stubApk.absolutePath)
-            }
+            put("BOOTMODE", "false")
+            put("KEEPVERITY", if (keepVerity) "true" else "false")
+            put("KEEPFORCEENCRYPT", if (keepForceEncrypt) "true" else "false")
+            put("PATCHVBMETAFLAG", "false")
+            put("PATH", "/system/bin:/sbin:${workDir.absolutePath}")
+            val stubApk = File(workDir, "stub.apk")
+            if (stubApk.exists()) put("STUBAPK", stubApk.absolutePath)
+        }
+
         workDir.listFiles()?.forEach { f ->
             if (f.isFile) {
                 try { f.setExecutable(true, false) } catch (_: Exception) {}
                 if (f.name == "boot_patch.sh") {
                     try {
                         val rawSh = f.readText(Charsets.UTF_8)
-                        val fixedSh = rawSh.replace(Regex("[0-9]*>?/proc/self/fd/[A-Za-z0-9_/-]*"), "/dev/null")
+                        val fixedSh = rawSh
+                            .replace(Regex("[0-9]*>?/proc/self/fd/[A-Za-z0-9_/-]*"), "/dev/null")
                             .replace("/proc/self/fd/", "/dev/null")
                             .replace("./magiskboot", magiskBoot.absolutePath)
                         f.writeText(fixedSh, Charsets.UTF_8)
@@ -94,83 +136,69 @@ object RootPatcher {
                 }
             }
         }
+
         val bootPatchSh = File(workDir, "boot_patch.sh")
         val initBin = File(workDir, "magiskinit")
+        val patchedOut = File(workDir, "new-boot.img")
+
         if (bootPatchSh.exists() && initBin.exists() && initBin.length() > 0L) {
-            
             val scriptStock = File(workDir, "stock_boot.img")
-        stockImg.copyTo(scriptStock, overwrite = true)
-        emit("Staged stock_boot.img size: ${scriptStock.length()} bytes")
+            stockImg.copyTo(scriptStock, overwrite = true)
+            emit("Staged stock_boot.img size: ${scriptStock.length()} bytes")
             val shRes = runCmd(
                 cmd = listOf("/system/bin/sh", bootPatchSh.absolutePath, scriptStock.name),
                 workDir = workDir,
                 envExtra = envExtra,
                 onLine = ::emit
             )
-            val patchedOut = File(workDir, "new-boot.img")
             if (shRes == 0 && patchedOut.exists() && patchedOut.length() > 0L) {
                 emit("Patched image ready via boot_patch.sh: ${patchedOut.absolutePath} (${patchedOut.length()} bytes)")
-                val exported = exportToDownloadsToolkit(patchedOut, ::emit)
+                val exported = exportToDownloadsToolkit(patchedOut, targetPartition, ::emit)
                 return PatchResult(true, exported, log.toString())
-            } else {
-                emit("boot_patch.sh exit=$shRes; attempting direct repack from orig_stock_boot.img...")
-                val backupStock = File(workDir, "orig_stock_boot.img")
-                if (!backupStock.exists() && stockImg.exists()) {
-                    try { stockImg.copyTo(backupStock, overwrite = true) } catch (_: Exception) {}
-                }
-                val srcForRepack = if (backupStock.exists() && backupStock.length() > 0L) backupStock else stockImg
-                val unpackCode = runCmd(
-                    cmd = listOf(magiskBoot.absolutePath, "unpack", srcForRepack.absolutePath),
-                    workDir = workDir,
-                    envExtra = envExtra,
-                    onLine = ::emit
-                )
-                val ramdiskFile = File(workDir, "ramdisk.cpio")
-                val initBinFile = File(workDir, "magiskinit")
-                if (unpackCode == 0 && ramdiskFile.exists() && initBinFile.exists()) {
-                    runCmd(
-                        cmd = listOf(magiskBoot.absolutePath, "cpio", ramdiskFile.absolutePath, "add 750 init ${initBinFile.absolutePath}"),
-                        workDir = workDir,
-                        envExtra = envExtra,
-                        onLine = ::emit
-                    )
-                    val repCode = runCmd(
-                        cmd = listOf(magiskBoot.absolutePath, "repack", srcForRepack.absolutePath),
-                        workDir = workDir,
-                        envExtra = envExtra,
-                        onLine = ::emit
-                    )
-                    if (repCode == 0 && patchedOut.exists() && patchedOut.length() > 0L) {
-                        emit("Patched image ready via fallback repack: ${patchedOut.absolutePath} (${patchedOut.length()} bytes)")
-                        val exported = exportToDownloadsToolkit(patchedOut, ::emit)
-                        return PatchResult(true, exported, log.toString())
-                    }
-                }
-                emit("Error: boot_patch.sh failed (exit=$shRes) and fallback repack did not produce new-boot.img.")
-                return PatchResult(false, null, log.toString())
             }
+            emit("boot_patch.sh exit=$shRes; attempting unpack + init inject + repack fallback...")
         } else {
-            emit("Warning: magiskinit/boot_patch.sh missing in assets/root; falling back to raw repack.")
+            emit("Warning: magiskinit/boot_patch.sh missing in assets/root; running safe unpack + repack check.")
         }
 
-        val repackRes = runCmd(
+        val unpackCode = runCmd(
+            cmd = listOf(magiskBoot.absolutePath, "unpack", stockImg.absolutePath),
+            workDir = workDir,
+            envExtra = envExtra,
+            onLine = ::emit
+        )
+        if (unpackCode != 0) {
+            emit("Error: magiskboot unpack failed (exit=$unpackCode). Supply a pre-patched SukiSU/Magisk ${targetPartition.partitionName}.img to avoid bootloop.")
+            return PatchResult(false, null, log.toString())
+        }
+
+        val ramdiskFile = File(workDir, "ramdisk.cpio")
+        if (initBin.exists() && initBin.length() > 0L && ramdiskFile.exists()) {
+            runCmd(
+                cmd = listOf(magiskBoot.absolutePath, "cpio", ramdiskFile.absolutePath, "add 750 init ${initBin.absolutePath}"),
+                workDir = workDir,
+                envExtra = envExtra,
+                onLine = ::emit
+            )
+        }
+
+        val repCode = runCmd(
             cmd = listOf(magiskBoot.absolutePath, "repack", stockImg.absolutePath),
             workDir = workDir,
             envExtra = envExtra,
             onLine = ::emit
         )
-        val outputImg = File(workDir, "new-boot.img")
-        if (repackRes != 0 || !outputImg.exists() || outputImg.length() == 0L) {
+        if (repCode != 0 || !patchedOut.exists() || patchedOut.length() == 0L) {
             emit("Error: magiskboot repack failed or new-boot.img missing.")
             return PatchResult(false, null, log.toString())
         }
 
-        listOf("header", "kernel", "ramdisk.cpio", "dtb", "dtbo", "stock_${targetPartition.partitionName}.img").forEach {
+        listOf("header", "kernel", "ramdisk.cpio", "dtb", "dtbo", "stock_${targetPartition.partitionName}.img", "stock_boot.img").forEach {
             File(workDir, it).delete()
         }
 
-        emit("Patched image ready: ${outputImg.absolutePath} (${outputImg.length()} bytes)")
-        val exported = exportToDownloadsToolkit(outputImg, ::emit)
+        emit("Patched image ready: ${patchedOut.absolutePath} (${patchedOut.length()} bytes)")
+        val exported = exportToDownloadsToolkit(patchedOut, targetPartition, ::emit)
         return PatchResult(true, exported, log.toString())
     }
 
@@ -199,17 +227,25 @@ object RootPatcher {
         }
     }
 
-
-    private fun exportToDownloadsToolkit(patchedFile: File, onLine: (String) -> Unit): File {
+    private fun exportToDownloadsToolkit(
+        patchedFile: File,
+        targetPartition: TargetPartition,
+        onLine: (String) -> Unit
+    ): File {
         return try {
             val dlDir = File(
-                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                 "LegionY70_Toolkit"
             )
             if (!dlDir.exists()) dlDir.mkdirs()
-            val outTarget = File(dlDir, "patched_init_boot.img")
+            val outName = if (targetPartition == TargetPartition.INIT_BOOT) {
+                "patched_init_boot.img"
+            } else {
+                "patched_${targetPartition.partitionName}.img"
+            }
+            val outTarget = File(dlDir, outName)
             patchedFile.copyTo(outTarget, overwrite = true)
-            onLine("Exported patched image to: ${outTarget.absolutePath} (${outTarget.length()} bytes)")
+            onLine("Exported image to: ${outTarget.absolutePath} (${outTarget.length()} bytes)")
             outTarget
         } catch (e: Exception) {
             onLine("Warning: could not copy to Download/LegionY70_Toolkit (${e.message}), keeping ${patchedFile.absolutePath}")
