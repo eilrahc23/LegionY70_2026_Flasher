@@ -472,7 +472,10 @@ class MainActivity : AppCompatActivity() {
             setProgressUi(10, "Flashing ${streamFile.name} to init_boot...")
             val ok = withContext(Dispatchers.IO) {
                 streamFile.inputStream().use { stream ->
-                    val r = fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
+                    val activeSlot = fastboot.getVar("current-slot").payload.trim().removePrefix("_")
+                    val targetPart = if (activeSlot == "a" || activeSlot == "b") "init_boot_$activeSlot" else "init_boot_a"
+                    runOnUiThread { appendLog("[ROOT] Target partition resolved: $targetPart (slot=$activeSlot)") }
+                    val r = fastboot.flashStream(targetPart, stream, streamFile.length()) { sent, total ->
                         if (total > 0L) {
                             val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
                             runOnUiThread { setProgressUi(pct, "Flashing init_boot ($pct%)") }
