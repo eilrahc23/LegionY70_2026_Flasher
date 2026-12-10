@@ -363,7 +363,6 @@ class MainActivity : AppCompatActivity() {
         btnStartFlash.setOnClickListener { startFirmwareFlash() }
         findViewById<Button>(R.id.btnCheckDevice).setOnClickListener { checkDeviceInfo() }
         findViewById<Button>(R.id.btnFixFb).setOnClickListener { runSimpleFastboot("oem fb_mode_clear", "Fix Fastboot Stuck") }
-        findViewById<Button>(R.id.btnRebootBl).setOnClickListener { runSimpleFastboot("reboot-bootloader", "Reboot Bootloader") }
         findViewById<Button>(R.id.btnRebootSys).setOnClickListener { runSimpleFastboot("reboot", "Reboot System") }
         findViewById<Button>(R.id.btnUnlockData).setOnClickListener { copyUnlockData() }
         findViewById<Button>(R.id.btnUnlockBl).setOnClickListener { promptUnlockBootloader() }
