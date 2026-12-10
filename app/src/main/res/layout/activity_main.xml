@@ -26,6 +26,7 @@
         android:layout_weight="1"
         android:fillViewport="true">
 
+        <!-- Single direct child inside ScrollView -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -186,7 +187,6 @@
                     android:buttonTint="#38BDF8"
                     android:textSize="13sp"
                     android:layout_marginBottom="8dp" />
-                </LinearLayout>
 
                 <Button
                     android:id="@+id/btnStartFlash"
@@ -198,6 +198,7 @@
                     android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
+
             <!-- Section 2: Device Controls -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -221,9 +222,34 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
-                    <Button android:id="@+id/btnCheckDevice" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:paddingHorizontal="4dp" android:text="Check Device / BL" android:backgroundTint="#383A44" android:textColor="#FFFFFF" android:textSize="13sp" android:textAllCaps="false" />
+                    <Button
+                        android:id="@+id/btnCheckDevice"
+                        android:layout_width="0dp"
+                        android:layout_height="50dp"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:paddingHorizontal="4dp"
+                        android:text="Check Device / BL"
+                        android:backgroundTint="#383A44"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textAllCaps="false" />
 
-                    <Button android:id="@+id/btnFixFb" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end" android:paddingHorizontal="4dp" android:text="Fix Fastboot Stuck" android:backgroundTint="#383A44" android:textColor="#FFFFFF" android:textSize="13sp" android:textAllCaps="false" />
+                    <Button
+                        android:id="@+id/btnFixFb"
+                        android:layout_width="0dp"
+                        android:layout_height="50dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:paddingHorizontal="4dp"
+                        android:text="Fix Fastboot Stuck"
+                        android:backgroundTint="#383A44"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textAllCaps="false" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -232,9 +258,32 @@
                     android:orientation="horizontal"
                     android:layout_marginTop="6dp">
 
-                    <Button android:id="@+id/btnRebootSys" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:text="Reboot System" android:backgroundTint="#2E303A" android:textColor="#FFFFFF" android:textSize="14sp" android:textAllCaps="false" />
+                    <Button
+                        android:id="@+id/btnRebootSys"
+                        android:layout_width="0dp"
+                        android:layout_height="50dp"
+                        android:layout_weight="1"
+                        android:text="Reboot System"
+                        android:backgroundTint="#2E303A"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textAllCaps="false" />
 
-                        <Button android:id="@+id/btnRebootFastbootd" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:paddingHorizontal="6dp" android:text="Reboot Fastboot" android:backgroundTint="#374151" android:textColor="#FFFFFF" android:textSize="14sp" android:textAllCaps="false" />
+                    <Button
+                        android:id="@+id/btnRebootFastbootd"
+                        android:layout_width="0dp"
+                        android:layout_height="50dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:paddingHorizontal="6dp"
+                        android:text="Reboot Fastboot"
+                        android:backgroundTint="#374151"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textAllCaps="false" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -290,6 +339,8 @@
                     android:textStyle="bold"
                     android:textAllCaps="false" />
             </LinearLayout>
+
+        </LinearLayout>
     </ScrollView>
 
     <!-- Always-Visible Docked Flashing Log & Controls -->
