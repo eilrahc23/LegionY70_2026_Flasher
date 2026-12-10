@@ -290,7 +290,6 @@
                     android:textStyle="bold"
                     android:textAllCaps="false" />
             </LinearLayout>
-        </LinearLayout>
     </ScrollView>
 
     <!-- Always-Visible Docked Flashing Log & Controls -->
