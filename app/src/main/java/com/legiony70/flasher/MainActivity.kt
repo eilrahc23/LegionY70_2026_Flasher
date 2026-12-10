@@ -1274,15 +1274,6 @@ class MainActivity : AppCompatActivity() {
                     } else {
                     }
 
-                        val templateStep = xml.steps.firstOrNull { it.operation == "flash" } ?: xml.steps.first()
-                        )
-                        val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
-                        if (rebootIdx >= 0) {
-                        } else {
-                        }
-                    } else {
-                    }
-                }
                 if (skipMd5) {
                     appendLog("[MD5] Skip MD5 Check is ENABLED (opt-in). Bypassing MD5 checksum verification.")
                     setProgressUi(20, "MD5 Skipped (Opt-in)")
@@ -1297,13 +1288,9 @@ class MainActivity : AppCompatActivity() {
                         setProgressUi(5 + ((idx + 1) * 15 / maxOf(1, flashSteps.size)), "MD5 OK (${idx + 1}/${flashSteps.size})")
                     }
                     appendLog("[PASS] All ${flashSteps.size} files passed MD5 check!")
+                }
 
                 // Flashing Loop
-                    if (!alreadyQueued) {
-                        val templateStep = flashSequence.firstOrNull { it.operation == "flash" } ?: flashSequence.first()
-                        )
-                        val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
-                    }
                 appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
                 val total = maxOf(1, flashSequence.size)
                 for ((i, step) in flashSequence.withIndex()) {
