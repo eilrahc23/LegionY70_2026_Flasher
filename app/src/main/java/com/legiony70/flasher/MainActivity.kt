@@ -166,6 +166,7 @@ class MainActivity : AppCompatActivity() {
         btnFlashInitBoot.setOnClickListener {
             flashSavedInitBootOnly()
         }
+
         uiScope.launch {
             try {
                 val sourceFile: File? = withContext(Dispatchers.IO) {
@@ -328,12 +329,24 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun flashSavedInitBootOnly() {
+        if (!ensureConnected()) return
+        val cacheDir = File(cacheDir, "init_boot_flash").apply { mkdirs() }
+        val cached = File(cacheDir, "init_boot_to_flash.img")
         uiScope.launch {
-                ?: File(
-                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                ).takeIf { it.exists() && it.length() > 0L }
+            val savedFile: File? = withContext(Dispatchers.IO) {
+                val localCandidates = listOfNotNull(
+                    localFirmwareDir?.let { File(it, "init_boot.img") },
+                    File(FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity), "init_boot.img"),
+                    File(
+                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                        "init_boot.img"
+                    )
+                )
+                localCandidates.firstOrNull { it.exists() && it.length() > 0L }
+            }
 
             if (savedFile == null) {
+                appendLog("[ERROR] No init_boot.img found in firmware or Downloads folder.")
                 return@launch
             }
 
@@ -342,7 +355,7 @@ class MainActivity : AppCompatActivity() {
                     cached
                 } else {
                     try {
-                            ?: savedFile.inputStream()
+                        val srcStream = savedFile.inputStream()
                         srcStream.use { inp -> cached.outputStream().use { out -> inp.copyTo(out) } }
                         if (cached.exists() && cached.length() > 0L) cached else savedFile
                     } catch (_: Exception) {
@@ -350,23 +363,25 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+
             val ok = withContext(Dispatchers.IO) {
                 streamFile.inputStream().use { stream ->
                     val activeSlot = fastboot.sendCommand("getvar:current-slot").payload.trim().removePrefix("_")
+                    val targetPart = if (activeSlot == "a" || activeSlot == "b") "init_boot_$activeSlot" else "init_boot"
                     val r = fastboot.flashStream(targetPart, stream, streamFile.length()) { sent, total ->
                         if (total > 0L) {
                             val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
+                            runOnUiThread { setProgressUi(pct, "Flashing $targetPart ($pct%)...") }
                         }
                     }
                     runOnUiThread {
+                        appendLog(if (r.success) "[OKAY] Flashed $targetPart successfully." else "[ERROR] ${r.fullOutput}")
                     }
                     r.success
                 }
             }
-
-            if (ok) {
-                withContext(Dispatchers.IO) { fastboot.sendCommand("reboot", 15000) }
-            } else {
+            if (!ok) {
+                appendLog("[WARN] init_boot flash finished with errors.")
             }
         }
     }
