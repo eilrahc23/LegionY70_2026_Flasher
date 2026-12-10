@@ -2,17 +2,13 @@ package com.legiony70.flasher
 
 import android.Manifest
 import android.app.PendingIntent
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -20,13 +16,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.PowerManager
-import android.view.WindowManager
 import android.provider.Settings
-import android.text.method.ScrollingMovementMethod
+import android.view.WindowManager
 import android.widget.ArrayAdapter
-import android.view.View
-import android.widget.CheckBox
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -35,20 +29,24 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,9 +115,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
     }
-        override fun onCreate(savedInstanceState: Bundle?) {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -159,6 +157,7 @@ class MainActivity : AppCompatActivity() {
         spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
         spFlashMode.setSelection(0)
         spFlashMode.isEnabled = false
+
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(usbReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -198,8 +197,7 @@ class MainActivity : AppCompatActivity() {
             appendLog("[ACTION REQUIRED] I-ON ang 'All files access' para ma-save lahat sa Download/LegionY70_Toolkit.")
             ensurePublicDownloadAccess {}
         }
-
-    } // ✅ TAMANG CLOSING BRACE NG onCreate — PINAKA-IBABA!
+    }
 
     override fun onDestroy() {
         try { uiScope.coroutineContext.cancelChildren() } catch (_: Exception) {}
@@ -239,8 +237,6 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {}
     }
-
-
 
     private fun appendLog(msg: String) {
         val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
@@ -592,13 +588,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun runSimpleFastboot(cmd: String, label: String) {
         if (!ensureConnected()) return
+        val cleanCmd = cmd.trim()
         uiScope.launch {
-            appendLog("Running $label ($cmd)...")
-            val res = withContext(Dispatchers.IO) { fastboot.sendCommand(cmd) }
+            appendLog("Running $label ($cleanCmd)...")
+            val res = withContext(Dispatchers.IO) { fastboot.sendCommand(cleanCmd) }
             appendLog(if (res.success) "[OKAY] ${res.fullOutput}" else "[FAILED] ${res.fullOutput}")
         }
     }
-
 
     private suspend fun ensureFastbootdForInitBoot(): Boolean {
         val check = withContext(Dispatchers.IO) { fastboot.sendCommand("getvar:is-userspace", 5000) }
@@ -610,6 +606,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         val rb = withContext(Dispatchers.IO) { fastboot.sendCommand("reboot-fastboot", 10000) }
+        if (!rb.success) {
+            appendLog("[WARN] reboot-fastboot response: ${rb.fullOutput}")
+        }
 
         for (attempt in 1..15) {
             delay(1000L)
@@ -648,7 +647,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        return true
+        return false
     }
 
     private fun checkDeviceInfo() {
@@ -1091,9 +1090,12 @@ class MainActivity : AppCompatActivity() {
                 appendLog("[MODE] Locked to Flash All (${FlashMode.FLASH_ALL.label}).")
                 appendLog("[WARN] ${LegionFlashPlanner.ROLLBACK_BOOTLOADER_WARNING}")
                 val preArb = ArbAndLogManager.getBuildArbInfo(devFp)
-                if (preArb.index >= 0) { ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp) }
+                if (preArb.index >= 0) {
+                    ArbAndLogManager.updateDeviceArbHistory(this@MainActivity, devSerial, preArb.index, preArb.label, isLocked, devFp)
+                }
                 val flashSteps = xml.steps.filter { step -> step.operation == "flash" && useFullStock }.toMutableList()
                 val flashSequence = xml.steps.toMutableList()
+
                 if (skipMd5) {
                     appendLog("[MD5] Skip MD5 Check is ENABLED (opt-in). Bypassing MD5 checksum verification.")
                     setProgressUi(20, "MD5 Skipped (Opt-in)")
@@ -1101,10 +1103,22 @@ class MainActivity : AppCompatActivity() {
                     appendLog("=== VERIFYING MD5 INTEGRITY ===")
                     setProgressUi(5, "Verifying MD5...")
                     for ((idx, step) in flashSteps.withIndex()) {
-                        if (step.md5.isBlank()) { appendLog("[BLOCKED] No MD5 hash in XML for ${step.filename}"); return@launch }
-                        val actualMd5 = withContext(Dispatchers.IO) { val entry = openFirmwareEntry(step.filename) ?: return@withContext null; entry.first.use { ArbAndLogManager.computeMd5(it) } }
-                        if (actualMd5 == null) { appendLog("[BLOCKED] Missing file: ${step.filename}"); return@launch }
-                        if (!actualMd5.equals(step.md5, ignoreCase = true)) { appendLog("[BLOCKED] MD5 MISMATCH on ${step.filename}! Expected ${step.md5}, got $actualMd5"); return@launch }
+                        if (step.md5.isBlank()) {
+                            appendLog("[BLOCKED] No MD5 hash in XML for ${step.filename}")
+                            return@launch
+                        }
+                        val actualMd5 = withContext(Dispatchers.IO) {
+                            val entry = openFirmwareEntry(step.filename) ?: return@withContext null
+                            entry.first.use { ArbAndLogManager.computeMd5(it) }
+                        }
+                        if (actualMd5 == null) {
+                            appendLog("[BLOCKED] Missing file: ${step.filename}")
+                            return@launch
+                        }
+                        if (!actualMd5.equals(step.md5, ignoreCase = true)) {
+                            appendLog("[BLOCKED] MD5 MISMATCH on ${step.filename}! Expected ${step.md5}, got $actualMd5")
+                            return@launch
+                        }
                         setProgressUi(5 + ((idx + 1) * 15 / maxOf(1, flashSteps.size)), "MD5 OK (${idx + 1}/${flashSteps.size})")
                     }
                     appendLog("[PASS] All ${flashSteps.size} files passed MD5 check!")
@@ -1142,14 +1156,15 @@ class MainActivity : AppCompatActivity() {
                             appendLog(if (res.success) "[OKAY] Erased ${step.partition}" else "[FAILED] ${res.fullOutput}")
                         }
                         "oem" -> {
-                            appendLog("OEM: ${step.varCmd}")
-                            withContext(Dispatchers.IO) { fastboot.sendCommand("oem ${step.varCmd}", 30000) }
+                            val oemCmd = "oem ${step.varCmd.trim()}"
+                            appendLog("OEM: $oemCmd")
+                            val res = withContext(Dispatchers.IO) { fastboot.sendCommand(oemCmd, 30000) }
+                            appendLog(if (res.success) "[OKAY] $oemCmd -> ${res.fullOutput}" else "[FAILED] $oemCmd -> ${res.fullOutput}")
                         }
                     }
                 }
 
-
-            if (targetCarrier != null) {
+                if (targetCarrier != null) {
                     setProgressUi(97, "Applying carrier ($targetCarrier)...")
                     val carRes = withContext(Dispatchers.IO) { fastboot.sendCommand("oem config carrier $targetCarrier") }
                     appendLog(if (carRes.success) "[OKAY] Carrier set to $targetCarrier" else "[WARN] ${carRes.fullOutput}")
@@ -1161,7 +1176,7 @@ class MainActivity : AppCompatActivity() {
                 setKeepAwake(false)
                 activeLogFile = null
                 btnStartFlash.isEnabled = true
-}
-}
-}
+            }
+        }
+    }
 }
