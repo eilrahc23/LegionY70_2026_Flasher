@@ -1343,12 +1343,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                        .firstOrNull { it.exists() && it.length() > 0L }
-                } else null
-                        }
-                    }
-                }
-            }
 
             if (targetCarrier != null) {
                     setProgressUi(97, "Applying carrier ($targetCarrier)...")
