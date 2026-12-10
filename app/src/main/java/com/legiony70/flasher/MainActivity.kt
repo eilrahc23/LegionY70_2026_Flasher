@@ -1297,7 +1297,6 @@ class MainActivity : AppCompatActivity() {
                         setProgressUi(5 + ((idx + 1) * 15 / maxOf(1, flashSteps.size)), "MD5 OK (${idx + 1}/${flashSteps.size})")
                     }
                     appendLog("[PASS] All ${flashSteps.size} files passed MD5 check!")
-                }
 
                 // Flashing Loop
                     if (!alreadyQueued) {
@@ -1305,7 +1304,6 @@ class MainActivity : AppCompatActivity() {
                         )
                         val rebootIdx = flashSequence.indexOfFirst { it.operation != "flash" }
                     }
-                }
                 appendLog("=== STARTING FLASH (FullStock=$useFullStock) ===")
                 val total = maxOf(1, flashSequence.size)
                 for ((i, step) in flashSequence.withIndex()) {
@@ -1356,7 +1354,3 @@ class MainActivity : AppCompatActivity() {
                 setKeepAwake(false)
                 activeLogFile = null
                 btnStartFlash.isEnabled = true
-            }
-        }
-    }
-}
