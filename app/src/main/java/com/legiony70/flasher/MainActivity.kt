@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spRootPartition: Spinner
     private lateinit var btnPickRootImg: Button
     private lateinit var btnPatchInitBoot: Button
+    private lateinit var btnRebootFastbootd: Button
     private lateinit var btnFlashInitBoot: Button
     private lateinit var tvRootImgPath: TextView
     private var selectedRootImageFile: File? = null
@@ -198,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         spRootPartition = findViewById(R.id.spRootPartition)
         btnPickRootImg = findViewById(R.id.btnPickRootImg)
         btnPatchInitBoot = findViewById(R.id.btnPatchInitBoot)
+        btnRebootFastbootd = findViewById(R.id.btnRebootFastbootd)
         btnFlashInitBoot = findViewById(R.id.btnFlashInitBoot)
         tvRootImgPath = findViewById(R.id.tvRootImgPath)
 
@@ -224,6 +226,10 @@ class MainActivity : AppCompatActivity() {
                 if (checked) "[ROOT] Post-flash root enabled (init_boot only). Select or auto-detect init_boot.img, then Patch or Start Flash."
                 else "[ROOT] Post-flash root disabled."
             )
+        }
+
+        btnRebootFastbootd.setOnClickListener {
+            runSimpleFastboot("reboot-fastboot", "Reboot to fastbootd")
         }
 
         btnFlashInitBoot.setOnClickListener {
