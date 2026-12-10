@@ -75,8 +75,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCancelTask: Button
     private lateinit var cbSkipMd5: CheckBox
     private lateinit var btnRebootFastbootd: Button
-    private lateinit var btnFlashInitBoot: Button
-
     private var firmwareTreeUri: Uri? = null
     private var localFirmwareDir: File? = null
     private var parsedXml: ParsedFlashXml? = null
@@ -158,16 +156,9 @@ class MainActivity : AppCompatActivity() {
 
         cbSkipMd5 = findViewById(R.id.cbSkipMd5)
         btnRebootFastbootd = findViewById(R.id.btnRebootFastbootd)
-        btnFlashInitBoot = findViewById(R.id.btnFlashInitBoot)
-
         spFlashMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Flash All (Locked - Full Stock Partitions)"))
         spFlashMode.setSelection(0)
         spFlashMode.isEnabled = false
-        btnFlashInitBoot.setOnClickListener {
-            flashSavedInitBootOnly()
-        }
-
-
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(usbReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -250,63 +241,6 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    private fun flashSavedInitBootOnly() {
-        if (!ensureConnected()) return
-        val cacheDir = File(cacheDir, "init_boot_flash").apply { mkdirs() }
-        val cached = File(cacheDir, "init_boot_to_flash.img")
-        uiScope.launch {
-            val savedFile: File? = withContext(Dispatchers.IO) {
-                val localCandidates = listOfNotNull(
-                    localFirmwareDir?.let { File(it, "init_boot.img") },
-                    File(FirmwareDownloadAndZipManager.getFirmwareDir(this@MainActivity), "init_boot.img"),
-                    File(
-                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                        "init_boot.img"
-                    )
-                )
-                localCandidates.firstOrNull { it.exists() && it.length() > 0L }
-            }
-
-            if (savedFile == null) {
-                appendLog("[ERROR] No init_boot.img found in firmware or Downloads folder.")
-                return@launch
-            }
-
-            val streamFile = withContext(Dispatchers.IO) {
-                if (savedFile.absolutePath == cached.absolutePath && cached.exists() && cached.length() > 0L) {
-                    cached
-                } else {
-                    try {
-                        val srcStream = savedFile.inputStream()
-                        srcStream.use { inp -> cached.outputStream().use { out -> inp.copyTo(out) } }
-                        if (cached.exists() && cached.length() > 0L) cached else savedFile
-                    } catch (_: Exception) {
-                        if (cached.exists() && cached.length() == savedFile.length()) cached else savedFile
-                    }
-                }
-            }
-
-            val ok = withContext(Dispatchers.IO) {
-                streamFile.inputStream().use { stream ->
-                    val activeSlot = fastboot.sendCommand("getvar:current-slot").payload.trim().removePrefix("_")
-                    val targetPart = if (activeSlot == "a" || activeSlot == "b") "init_boot_$activeSlot" else "init_boot"
-                    val r = fastboot.flashStream(targetPart, stream, streamFile.length()) { sent, total ->
-                        if (total > 0L) {
-                            val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
-                            runOnUiThread { setProgressUi(pct, "Flashing $targetPart ($pct%)...") }
-                        }
-                    }
-                    runOnUiThread {
-                        appendLog(if (r.success) "[OKAY] Flashed $targetPart successfully." else "[ERROR] ${r.fullOutput}")
-                    }
-                    r.success
-                }
-            }
-            if (!ok) {
-                appendLog("[WARN] init_boot flash finished with errors.")
-            }
-        }
-    }
 
     private fun appendLog(msg: String) {
         val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
