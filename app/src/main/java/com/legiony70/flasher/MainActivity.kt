@@ -450,9 +450,7 @@ class MainActivity : AppCompatActivity() {
             selectedRootStockUri = Uri.fromFile(savedFile)
             appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
             setProgressUi(10, "Flashing ${savedFile.name} to init_boot...")
-            ensureFastbootdForInitBoot()
-
-            val ok = withContext(Dispatchers.IO) {
+val ok = withContext(Dispatchers.IO) {
                 savedFile.inputStream().use { stream ->
                     val r = fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
                         if (total > 0L) {
