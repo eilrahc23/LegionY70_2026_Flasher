@@ -335,8 +335,15 @@ class MainActivity : AppCompatActivity() {
                             pickRootImageLauncher.launch(arrayOf("*/*"))
                         } else {
                             val chosen = foundImgs[which]
-                            selectedRootStockUri = Uri.fromFile(chosen)
-                            selectedRootImageFile = chosen
+                            val cachedChosen = File(cacheDir, "flash_init_boot_tmp.img")
+                            try {
+                                chosen.inputStream().use { inp -> cachedChosen.outputStream().use { out -> inp.copyTo(out) } }
+                                selectedRootImageFile = cachedChosen
+                                selectedRootStockUri = Uri.fromFile(cachedChosen)
+                            } catch (_: Exception) {
+                                selectedRootImageFile = chosen
+                                selectedRootStockUri = Uri.fromFile(chosen)
+                            }
                             tvRootImgPath.text = "Selected: ${chosen.name}"
                             appendLog("[ROOT] Selected image: ${chosen.absolutePath}")
                         }
@@ -445,12 +452,26 @@ class MainActivity : AppCompatActivity() {
                 return@launch
             }
 
-            selectedRootImageFile = savedFile
-            selectedRootStockUri = Uri.fromFile(savedFile)
-            appendLog("[ROOT] Direct standalone flash ready: ${savedFile.name} (${savedFile.length()} bytes)")
-            setProgressUi(10, "Flashing ${savedFile.name} to init_boot...")
-val ok = withContext(Dispatchers.IO) {
-                ((selectedRootStockUri?.let { contentResolver.openInputStream(it) } ?: run { val tmp = File(cacheDir, "flash_init_boot_tmp.img"); if (savedFile.exists() && savedFile.canRead()) savedFile.inputStream() else tmp.inputStream() })).use { stream ->
+            val streamFile = withContext(Dispatchers.IO) {
+                val cached = File(cacheDir, "flash_init_boot_tmp.img")
+                if (savedFile.absolutePath == cached.absolutePath && cached.exists() && cached.length() > 0L) {
+                    cached
+                } else {
+                    try {
+                        val srcStream = selectedRootStockUri?.takeIf { it.scheme == "content" }?.let { contentResolver.openInputStream(it) }
+                            ?: savedFile.inputStream()
+                        srcStream.use { inp -> cached.outputStream().use { out -> inp.copyTo(out) } }
+                        if (cached.exists() && cached.length() > 0L) cached else savedFile
+                    } catch (_: Exception) {
+                        if (cached.exists() && cached.length() == savedFile.length()) cached else savedFile
+                    }
+                }
+            }
+            selectedRootImageFile = streamFile
+            appendLog("[ROOT] Direct standalone flash ready: ${streamFile.name} (${streamFile.length()} bytes)")
+            setProgressUi(10, "Flashing ${streamFile.name} to init_boot...")
+            val ok = withContext(Dispatchers.IO) {
+                streamFile.inputStream().use { stream ->
                     val r = fastboot.flashStream("init_boot", stream, savedFile.length()) { sent, total ->
                         if (total > 0L) {
                             val pct = ((sent * 100L) / total).toInt().coerceIn(0, 100)
