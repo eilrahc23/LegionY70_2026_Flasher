@@ -331,44 +331,9 @@
                     android:orientation="horizontal"
                     android:layout_marginTop="6dp">
 
-                    <Button
-                        android:id="@+id/btnRebootBl"
-                        android:layout_width="0dp"
-                        android:layout_height="50dp"
-                        android:layout_weight="1"
-                        android:text="Reboot Bootloader"
-                        android:backgroundTint="#2E303A"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:textAllCaps="false" />
+                    <Button android:id="@+id/btnRebootSys" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:text="Reboot System" android:backgroundTint="#2E303A" android:textColor="#FFFFFF" android:textSize="14sp" android:textAllCaps="false" />
 
-                    <Button
-                        android:id="@+id/btnRebootSys"
-                        android:layout_width="0dp"
-                        android:layout_height="50dp"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        android:text="Reboot System"
-                        android:backgroundTint="#2E303A"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:textAllCaps="false" />
-
-                        <Button
-                            android:id="@+id/btnRebootFastbootd"
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:layout_marginStart="8dp"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:gravity="center"
-                            android:paddingHorizontal="6dp"
-                            android:text="Reboot Fastboot"
-                            android:backgroundTint="#374151"
-                            android:textColor="#FFFFFF"
-                            android:textSize="13sp"
-                            android:textAllCaps="false" />
+                        <Button android:id="@+id/btnRebootFastbootd" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:paddingHorizontal="6dp" android:text="Reboot Fastboot" android:backgroundTint="#374151" android:textColor="#FFFFFF" android:textSize="14sp" android:textAllCaps="false" />
                 </LinearLayout>
 
                 <LinearLayout
