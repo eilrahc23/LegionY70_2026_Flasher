@@ -225,7 +225,7 @@ class MainActivity : AppCompatActivity() {
             val foundImgs = scanDirs.flatMap { dir ->
                 dir.walkTopDown().maxDepth(5).filter {
                     it.isFile &&
-                    it.extension.equals("img", ignoreCase = true) &&
+                    it.extension.equals("img", ignoreCase = true)
                 }.toList()
             }.distinctBy { it.absolutePath }.sortedBy { it.name }
             if (foundImgs.isNotEmpty()) {
